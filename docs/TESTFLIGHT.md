@@ -87,16 +87,20 @@ on valid credentials and Apple processing.
    greater than previous builds for that marketing version. The default is
    `run_number × 100 + run_attempt`, unique within this workflow but potentially
    lower than or colliding with builds made elsewhere.
-3. Leave **Upload** off for an export-only test, or turn it on to upload to
-   App Store Connect / TestFlight. **Keep IPA** is off by default: enabling it
-   publishes a seven-day Actions artifact accessible to repository readers. This
-   repository is public, so the artifact may be broadly accessible.
+3. Leave **Upload** off for an export-only test (just proving the project builds
+   and signs), or turn it on to upload to App Store Connect / TestFlight. There is
+   no option to keep the IPA: the run either uploads to Apple or discards the
+   build. This is deliberate — the repository is public, so any Actions artifact
+   would be broadly downloadable, and a signed IPA does not belong on a public
+   shelf.
 4. After an upload, wait for processing in App Store Connect → TestFlight,
    complete any required compliance questions, and assign testers there.
 
 **unsigned** signing mode is a credentials-free Mac/Xcode archive check, not an
-installable IPA and not a TestFlight build. It requires both Upload and Keep IPA
-to be off, and uses a dummy team and bundle ID if the real variables are unset.
+installable IPA and not a TestFlight build. It requires Upload to be off, and uses
+a dummy team and bundle ID if the real variables are unset. It is the cheapest way
+to find out whether Godot and the GDExtension produce a linkable Xcode project,
+before worrying about certificates or App Store Connect.
 
 ## Alternative: manual certificate signing
 

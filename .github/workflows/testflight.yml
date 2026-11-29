@@ -21,11 +21,6 @@ on:
         type: boolean
         default: false
         required: true
-      keep_ipa:
-        description: 'Keep a downloadable IPA artifact (public repository: broadly accessible)'
-        type: boolean
-        default: false
-        required: true
 
 permissions:
   contents: read
@@ -46,7 +41,6 @@ jobs:
       IOS_VERSION: ${{ vars.IOS_VERSION }}
       INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
       DO_UPLOAD: ${{ inputs.upload }}
-      KEEP_IPA: ${{ inputs.keep_ipa }}
       SIGNING_MODE: ${{ inputs.signing }}
     steps:
       - uses: actions/checkout@v4
@@ -62,8 +56,8 @@ jobs:
           build_number="${INPUT_BUILD_NUMBER:-$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))}"
           export IOS_BUILD_NUMBER="$build_number"
           if [ "$SIGNING_MODE" = unsigned ]; then
-            if [ "$DO_UPLOAD" = true ] || [ "$KEEP_IPA" = true ]; then
-              echo 'Unsigned mode cannot upload or produce an IPA artifact.' >&2; exit 1
+            if [ "$DO_UPLOAD" = true ]; then
+              echo 'Unsigned mode cannot upload to App Store Connect.' >&2; exit 1
             fi
             export APPLE_TEAM_ID="${APPLE_TEAM_ID:-ABCDE12345}"
             export IOS_BUNDLE_ID="${IOS_BUNDLE_ID:-com.example.scopatest}"
@@ -192,14 +186,6 @@ jobs:
           set -euo pipefail
           count=$(find "$RUNNER_TEMP/ipa" -maxdepth 1 -name '*.ipa' | wc -l | tr -d ' ')
           [ "$count" = 1 ] || { echo "Expected exactly one IPA, got $count" >&2; exit 1; }
-      - name: Upload IPA artifact (accessible to repository readers)
-        if: inputs.keep_ipa
-        uses: actions/upload-artifact@v4
-        with:
-          name: Scopa-iOS-${{ env.IOS_BUILD_NUMBER }}
-          path: ${{ runner.temp }}/ipa/*.ipa
-          if-no-files-found: error
-          retention-days: 7
       - name: Upload to App Store Connect
         if: inputs.upload
         shell: bash
