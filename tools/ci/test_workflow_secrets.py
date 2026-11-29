@@ -17,11 +17,76 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import yaml
+# Deliberately no PyYAML. It is not in the ubuntu-latest Python image, so
+# importing it made this whole job fail with ModuleNotFoundError before a single
+# test ran - locally, with PyYAML installed, everything passed. A test that only
+# passes on a machine that happens to have a package installed is not a test.
+# WORKFLOW_STEP below reads the one thing this file needs.
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github' / 'workflows' / 'testflight.yml'
 STEP_NAME = 'Resolve signing and upload secrets'
+
+
+def workflow_step(path, name):
+    """Return {key: value} for one step of a workflow, by its `- name:`.
+
+    Handles exactly the shape these workflows use: a step is a list item at a
+    fixed indent, its keys sit two spaces deeper, and a value is either inline
+    or a `|` block whose lines are indented further. A key with nothing after it
+    opens a nested mapping (such as `env:`), which is skipped: this file needs
+    `run` and `if`, and WorkflowStepParseTest checks it reads those correctly.
+    A step that cannot be found raises, so a rename fails loudly instead of
+    silently testing an empty string.
+    """
+    lines = Path(path).read_text().splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line.strip() == f'- name: {name}':
+            start = index
+            break
+    if start is None:
+        raise AssertionError(f'workflow has no step named {name!r}')
+
+    step_indent = len(lines[start]) - len(lines[start].lstrip())
+    key_indent = step_indent + 2
+
+    def indent_of(text):
+        return len(text) - len(text.lstrip())
+
+    fields = {}
+    index = start + 1
+    while index < len(lines):
+        line = lines[index]
+        if line.strip() and indent_of(line) < key_indent:
+            break                       # next step, or end of the job
+        if not line.strip() or indent_of(line) > key_indent:
+            index += 1
+            continue
+        stripped = line.strip()
+        if stripped.startswith('#'):
+            index += 1
+            continue
+        key, sep, value = stripped.partition(':')
+        if not sep:
+            index += 1
+            continue
+        value = value.strip()
+        if value in ('|', '|-', '>', '>-'):
+            block = []
+            index += 1
+            while index < len(lines):
+                body = lines[index]
+                if body.strip() and indent_of(body) <= key_indent:
+                    break
+                block.append(body[key_indent + 2:] if body.strip() else '')
+                index += 1
+            fields[key.strip()] = '\n'.join(block) + '\n'
+            continue
+        if value:
+            fields[key.strip()] = value
+        index += 1
+    return fields
 
 SECRET_VARS = (
     'SECRET_IOS_DISTRIBUTION_P12_BASE64',
@@ -61,11 +126,37 @@ USER_NAMES = {
 
 
 def load_step():
-    steps = yaml.safe_load(WORKFLOW.read_text())['jobs']['ios']['steps']
-    for step in steps:
-        if step.get('name') == STEP_NAME:
-            return step
-    raise AssertionError(f'workflow has no step named {STEP_NAME!r}')
+    return workflow_step(WORKFLOW, STEP_NAME)
+
+
+class WorkflowStepParseTest(unittest.TestCase):
+    """If the reader misreads the workflow, every other test here is testing
+    the wrong script while still passing."""
+
+    def test_reads_the_run_block_and_the_if_condition(self):
+        step = load_step()
+        self.assertIn('signing_env.sh', step['run'])
+        self.assertTrue(step['run'].startswith('set -euo pipefail'))
+        self.assertEqual(step['shell'], 'bash')
+
+    def test_does_not_swallow_the_next_step(self):
+        step = load_step()
+        self.assertNotIn('Download and verify Godot', step['run'])
+        self.assertNotIn('Resolve signing and upload secrets', step['run'])
+
+    def test_reads_a_later_step_independently(self):
+        step = workflow_step(WORKFLOW, 'Install signing certificate and validate provisioning profile')
+        self.assertEqual(step['if'], "inputs.signing == 'manual'")
+        self.assertEqual(step['shell'], 'bash')
+        self.assertIn('security cms -D', step['run'])
+        # Nested mappings such as env: are not captured - see the docstring.
+        # What matters is that this step's `run` is its own, not the previous
+        # step's.
+        self.assertIn('distribution.p12', step['run'])
+
+    def test_missing_step_is_an_error_not_an_empty_dict(self):
+        with self.assertRaises(AssertionError):
+            workflow_step(WORKFLOW, 'No such step')
 
 
 class ResolveStepTest(unittest.TestCase):
