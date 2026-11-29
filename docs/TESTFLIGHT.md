@@ -116,6 +116,97 @@ Apple Developer portal; no Mac is required for that preparation. Never commit
 or share the certificate, private key, or password. Use an explicit App ID and
 a distribution profile containing the matching certificate.
 
+## Replacing the provisioning profile (after enabling Game Center)
+
+A provisioning profile is a signed snapshot of an App ID's capabilities. It does
+not gain a capability later. Enabling Game Center therefore makes every existing
+profile stale, and **a wildcard profile (`com.fourrealms.*`) can never work** —
+Game Center needs an explicit App ID.
+
+Only the **manual** signing mode uses `IOS_APP_STORE_PROFILE_BASE64`. If you run
+with the default `signing: cloud`, Xcode fetches a current profile for you via the
+App Store Connect API key and there is nothing to replace — but the App ID must
+still have Game Center enabled, and the app version must still have the Game Center
+box ticked.
+
+### 1. Create the profile
+
+On <https://developer.apple.com/account> → **Certificates, Identifiers & Profiles**:
+
+1. **Identifiers → App IDs →** `com.fourrealms.scopa`. Game Center is normally
+   already on (it is enabled automatically for every App ID and the control is
+   often greyed out). If it is genuinely off, switch it on and save.
+2. **Profiles → ＋** → **App Store Connect** (distribution — *not* Ad Hoc or
+   Development).
+3. **App ID:** `com.fourrealms.scopa`, explicitly. Do not pick a wildcard.
+4. **Certificate:** an **Apple Distribution** certificate. It must be the same one
+   whose `.p12` is in `IOS_DISTRIBUTION_P12_BASE64`, or signing fails with
+   *"does not match any certificates"*.
+5. Name it something you will recognise later, e.g.
+   `FourRealms AppStore GC 2026-11`, and download the `.mobileprovision`.
+
+No Mac is needed for this step.
+
+### 2. Confirm the profile actually carries the entitlement
+
+Before uploading it, check — `.mobileprovision` is a CMS-signed plist:
+
+```sh
+# macOS
+security cms -D -i FourRealms.mobileprovision > profile.plist
+
+# Linux, no Mac (what this repository's preflight does)
+openssl smime -inform der -verify -noverify -in FourRealms.mobileprovision \
+  -out profile.plist
+```
+
+Then:
+
+```sh
+grep -A1 'com.apple.developer.game-center' profile.plist
+```
+
+A `<true/>` under that key means it is ready. If the key is absent, the portal
+still has Game Center off for the App ID or you picked a wildcard — go back to
+step 1. This is the exact check `tools/ci/check_profile.py` now performs, so
+uploading a profile that would fail is pointless: the preflight rejects it by name.
+
+### 3. Replace the secret
+
+```sh
+base64 -w0 FourRealms.mobileprovision > profile.b64     # macOS: base64 -i ... | tr -d '\n'
+```
+
+GitHub → the repository → **Settings → Secrets and variables → Actions** →
+`IOS_APP_STORE_PROFILE_BASE64` → **Update** → paste the whole single-line base64 →
+save. Never commit the file; `.gitignore` does not protect you from a mistake here,
+so do not put it in the working tree at all.
+
+Only this one secret changes. The `.p12` and its password stay as they are **as
+long as the certificate did not change**. If you had to create a new distribution
+certificate (because the old one expired or was revoked), replace all three:
+`IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`, and
+`IOS_APP_STORE_PROFILE_BASE64` — a profile and a certificate are a matched pair.
+
+### 4. Re-run the workflow
+
+Actions → **iOS TestFlight** → **Run workflow** → `signing: manual`, `upload: true`.
+The *Install signing certificate and validate provisioning profile* step now runs
+the entitlement preflight, so a wrong or stale profile fails there with the reason
+rather than inside `xcodebuild` three steps later.
+
+### What the old profile actually breaks
+
+Everything works up to signing, then the export dies with a message that never
+mentions Game Center:
+
+```
+Provisioning profile "..." doesn't include entitlement: com.apple.developer.game-center
+```
+
+Nothing in the app needs changing when you replace the profile — the entitlement
+side is already correct in `export_presets.cfg`.
+
 ## Security and maintenance
 
 Limit repository access and use environment protection rules as appropriate.
