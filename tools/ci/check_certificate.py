@@ -68,10 +68,14 @@ def main():
     present = {match.group(0).lower() for match in FINGERPRINT.finditer(identities)}
     if not present:
         raise SystemExit(
-            'security find-identity reported no signing identities, so the .p12 did not '
-            'import a certificate and key pair. Check the .p12 password '
-            '(IOS_DISTRIBUTION_P12_PASSWORD / IOS_CERTIFICATE_PASSWORD): a wrong password '
-            'prints "Mac verify error" or a pkcs12 MAC error and imports nothing.')
+            'security find-identity reported no signing identities, so no certificate and '
+            'private key pair was imported. Two causes, and they are worth telling apart:\n'
+            '  1. the .p12 password is wrong - a wrong password makes `security import`\n'
+            '     fail with "Mac verify error" or a pkcs12 MAC error and import nothing.\n'
+            '     Check IOS_DISTRIBUTION_P12_PASSWORD / IOS_CERTIFICATE_PASSWORD.\n'
+            '  2. the .p12 contains the certificate but not its private key. A p12\n'
+            '     exported without the key imports a certificate that cannot sign, and\n'
+            '     find-identity does not list it. Re-export with the private key included.')
 
     if not (allowed & present):
         profile_uuid = profile.get('UUID', 'this profile')

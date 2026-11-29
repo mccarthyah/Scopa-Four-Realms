@@ -101,8 +101,10 @@ class CheckCertificateTest(unittest.TestCase):
         result = self.run_check(self.profile(CERT_A),
                                 '  0 valid identities found\n')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('did not import a certificate and key pair', result.stderr)
+        self.assertIn('no certificate and private key pair was imported', result.stderr)
+        # Both causes must be named: a wrong password, and a p12 without a key.
         self.assertIn('password', result.stderr.lower())
+        self.assertIn('private key', result.stderr.lower())
 
     def test_rejects_a_profile_with_no_certificates(self):
         result = self.run_check(self.profile(), find_identity_output(sha1(CERT_A)))
