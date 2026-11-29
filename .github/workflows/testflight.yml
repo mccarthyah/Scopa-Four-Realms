@@ -185,6 +185,14 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$RUNNER_TEMP/scopa-signing.keychain-db"
           security list-keychains -d user -s "$RUNNER_TEMP/scopa-signing.keychain-db" "$HOME/Library/Keychains/login.keychain-db"
           security find-identity -v -p codesigning "$RUNNER_TEMP/scopa-signing.keychain-db" | grep -q 'Apple Distribution' || { echo 'No Apple Distribution signing identity found' >&2; exit 1; }
+          # Names are not fingerprints. Every Apple Distribution certificate for a
+          # team is called "Apple Distribution: <name> (<TEAMID>)", so the check
+          # above cannot tell the profile's certificate from a sibling's. When
+          # they differ, xcodebuild fails in the archive with a message about the
+          # profile not including the certificate, which points at the wrong
+          # thing. Compare the actual certificate against the profile now.
+          security find-identity -v -p codesigning "$RUNNER_TEMP/scopa-signing.keychain-db" \
+            | python3 tools/ci/check_certificate.py "$RUNNER_TEMP/profile.plist"
       - name: Archive with manual signing
         if: inputs.signing == 'manual'
         shell: bash

@@ -173,6 +173,18 @@ On <https://developer.apple.com/account> → **Certificates, Identifiers & Profi
 4. **Certificate:** an **Apple Distribution** certificate. It must be the same one
    whose `.p12` is in `IOS_DISTRIBUTION_P12_BASE64`, or signing fails with
    *"does not match any certificates"*.
+
+   **The name cannot tell you whether you picked the right one.** Every Apple
+   Distribution certificate issued for a team is called
+   `Apple Distribution: <your name> (<TEAMID>)`, so two valid certificates for the
+   same team are indistinguishable on screen and indistinguishable in Xcode's
+   error message. The workflow compares the certificate's fingerprint against
+   the profile's `DeveloperCertificates` in *Install signing certificate and
+   validate provisioning profile*, so a mismatch fails there and names the two
+   ways out. To check by hand on Windows, the portal writes the certificate ID
+   into the profile's Name, e.g. `FourRealms AppStore (ABC123DEFG)`, and
+   **Certificates, Identifiers & Profiles → Certificates** lists that same ID
+   next to the certificate whose `.p12` you exported.
 5. Name it something you will recognise later, e.g.
    `FourRealms AppStore GC 2026-11`, and download the `.mobileprovision`.
 
