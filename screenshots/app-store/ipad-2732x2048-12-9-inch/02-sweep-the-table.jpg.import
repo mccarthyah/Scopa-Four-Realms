@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cuyavsgwhtm0"
-path="res://.godot/imported/four_realms_scenic.png-fc1c1d6806b63b84d6b573e2b54ce908.ctex"
+uid="uid://bafp2syvswjrb"
+path="res://.godot/imported/02-sweep-the-table.jpg-451652800ea68430d29fb07b354e54c3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/branding/four_realms_scenic.png"
-dest_files=["res://.godot/imported/four_realms_scenic.png-fc1c1d6806b63b84d6b573e2b54ce908.ctex"]
+source_file="res://screenshots/app-store/ipad-2732x2048-12-9-inch/02-sweep-the-table.jpg"
+dest_files=["res://.godot/imported/02-sweep-the-table.jpg-451652800ea68430d29fb07b354e54c3.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -14,6 +14,26 @@ device.** Before distributing it, run an unsigned build check, then test a signe
 build on an iPhone (including cold launch, orientation, touch, and resume).
 Apple processing and physical testing are separate from upload success.
 
+## Game Center in the build
+
+The iOS export now carries Game Center (one achievement; see
+`docs/GAME_CENTER.md`). Two things must stay true or the build will link GameKit
+and silently fail to report anything:
+
+- `entitlements/game_center=true` in the iOS preset — checked by the audit,
+- `[editor_plugins]` in `project.godot` loading `addons/gamecenter/plugin.cfg` —
+  this is what adds `GameKit.framework` at export time.
+
+After a successful run, confirm on the machine that built it before uploading:
+
+```sh
+unzip -o build/ios/ScopaFourRealms.ipa -d /tmp/ipa
+codesign -d --entitlements :- /tmp/ipa/Payload/*.app | grep -A1 game-center
+```
+
+And on the app version in App Store Connect, **tick the Game Center checkbox** —
+an upload carrying the entitlement is rejected without it.
+
 ## Recommended: cloud signing, no personal Mac
 
 1. Have an active Apple Developer Program membership and an app record in App
@@ -67,16 +87,20 @@ on valid credentials and Apple processing.
    greater than previous builds for that marketing version. The default is
    `run_number × 100 + run_attempt`, unique within this workflow but potentially
    lower than or colliding with builds made elsewhere.
-3. Leave **Upload** off for an export-only test, or turn it on to upload to
-   App Store Connect / TestFlight. **Keep IPA** is off by default: enabling it
-   publishes a seven-day Actions artifact accessible to repository readers. This
-   repository is public, so the artifact may be broadly accessible.
+3. Leave **Upload** off for an export-only test (just proving the project builds
+   and signs), or turn it on to upload to App Store Connect / TestFlight. There is
+   no option to keep the IPA: the run either uploads to Apple or discards the
+   build. This is deliberate — the repository is public, so any Actions artifact
+   would be broadly downloadable, and a signed IPA does not belong on a public
+   shelf.
 4. After an upload, wait for processing in App Store Connect → TestFlight,
    complete any required compliance questions, and assign testers there.
 
 **unsigned** signing mode is a credentials-free Mac/Xcode archive check, not an
-installable IPA and not a TestFlight build. It requires both Upload and Keep IPA
-to be off, and uses a dummy team and bundle ID if the real variables are unset.
+installable IPA and not a TestFlight build. It requires Upload to be off, and uses
+a dummy team and bundle ID if the real variables are unset. It is the cheapest way
+to find out whether Godot and the GDExtension produce a linkable Xcode project,
+before worrying about certificates or App Store Connect.
 
 ## Alternative: manual certificate signing
 
@@ -95,6 +119,97 @@ possible to create a certificate and profile on Windows using OpenSSL and the
 Apple Developer portal; no Mac is required for that preparation. Never commit
 or share the certificate, private key, or password. Use an explicit App ID and
 a distribution profile containing the matching certificate.
+
+## Replacing the provisioning profile (after enabling Game Center)
+
+A provisioning profile is a signed snapshot of an App ID's capabilities. It does
+not gain a capability later. Enabling Game Center therefore makes every existing
+profile stale, and **a wildcard profile (`top.velocedigital.*`) can never work** —
+Game Center needs an explicit App ID.
+
+Only the **manual** signing mode uses `IOS_APP_STORE_PROFILE_BASE64`. If you run
+with the default `signing: cloud`, Xcode fetches a current profile for you via the
+App Store Connect API key and there is nothing to replace — but the App ID must
+still have Game Center enabled, and the app version must still have the Game Center
+box ticked.
+
+### 1. Create the profile
+
+On <https://developer.apple.com/account> → **Certificates, Identifiers & Profiles**:
+
+1. **Identifiers → App IDs →** `top.velocedigital.scopafourrealms`. Game Center is normally
+   already on (it is enabled automatically for every App ID and the control is
+   often greyed out). If it is genuinely off, switch it on and save.
+2. **Profiles → ＋** → **App Store Connect** (distribution — *not* Ad Hoc or
+   Development).
+3. **App ID:** `top.velocedigital.scopafourrealms`, explicitly. Do not pick a wildcard.
+4. **Certificate:** an **Apple Distribution** certificate. It must be the same one
+   whose `.p12` is in `IOS_DISTRIBUTION_P12_BASE64`, or signing fails with
+   *"does not match any certificates"*.
+5. Name it something you will recognise later, e.g.
+   `FourRealms AppStore GC 2026-11`, and download the `.mobileprovision`.
+
+No Mac is needed for this step.
+
+### 2. Confirm the profile actually carries the entitlement
+
+Before uploading it, check — `.mobileprovision` is a CMS-signed plist:
+
+```sh
+# macOS
+security cms -D -i FourRealms.mobileprovision > profile.plist
+
+# Linux, no Mac (what this repository's preflight does)
+openssl smime -inform der -verify -noverify -in FourRealms.mobileprovision \
+  -out profile.plist
+```
+
+Then:
+
+```sh
+grep -A1 'com.apple.developer.game-center' profile.plist
+```
+
+A `<true/>` under that key means it is ready. If the key is absent, the portal
+still has Game Center off for the App ID or you picked a wildcard — go back to
+step 1. This is the exact check `tools/ci/check_profile.py` now performs, so
+uploading a profile that would fail is pointless: the preflight rejects it by name.
+
+### 3. Replace the secret
+
+```sh
+base64 -w0 FourRealms.mobileprovision > profile.b64     # macOS: base64 -i ... | tr -d '\n'
+```
+
+GitHub → the repository → **Settings → Secrets and variables → Actions** →
+`IOS_APP_STORE_PROFILE_BASE64` → **Update** → paste the whole single-line base64 →
+save. Never commit the file; `.gitignore` does not protect you from a mistake here,
+so do not put it in the working tree at all.
+
+Only this one secret changes. The `.p12` and its password stay as they are **as
+long as the certificate did not change**. If you had to create a new distribution
+certificate (because the old one expired or was revoked), replace all three:
+`IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`, and
+`IOS_APP_STORE_PROFILE_BASE64` — a profile and a certificate are a matched pair.
+
+### 4. Re-run the workflow
+
+Actions → **iOS TestFlight** → **Run workflow** → `signing: manual`, `upload: true`.
+The *Install signing certificate and validate provisioning profile* step now runs
+the entitlement preflight, so a wrong or stale profile fails there with the reason
+rather than inside `xcodebuild` three steps later.
+
+### What the old profile actually breaks
+
+Everything works up to signing, then the export dies with a message that never
+mentions Game Center:
+
+```
+Provisioning profile "..." doesn't include entitlement: com.apple.developer.game-center
+```
+
+Nothing in the app needs changing when you replace the profile — the entitlement
+side is already correct in `export_presets.cfg`.
 
 ## Security and maintenance
 
