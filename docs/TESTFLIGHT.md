@@ -120,6 +120,33 @@ Apple Developer portal; no Mac is required for that preparation. Never commit
 or share the certificate, private key, or password. Use an explicit App ID and
 a distribution profile containing the matching certificate.
 
+### Other names for the same secrets
+
+A GitHub secret answers only to its own name. A value filed as
+`IOS_CERTIFICATE_PASSWORD` is invisible to a workflow that reads
+`IOS_DISTRIBUTION_P12_PASSWORD`: the secret looks configured, reads as empty, and
+the run fails naming the spelling that does not exist. So that this cannot happen
+silently, the workflow accepts every common spelling and the **Resolve signing and
+upload secrets** step prints which name each value came from:
+
+| Value | Accepted secret names |
+| --- | --- |
+| `.p12` | `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_BASE64` |
+| `.p12` password | `IOS_DISTRIBUTION_P12_PASSWORD`, `IOS_CERTIFICATE_PASSWORD` |
+| Profile | `IOS_APP_STORE_PROFILE_BASE64`, `IOS_PROVISIONING_PROFILE_BASE64` |
+| API key `.p8` | `ASC_PRIVATE_KEY_BASE64`, `ASC_KEY_BASE64` |
+
+When several are set, the first name in each row wins. To add a spelling, add one
+line to `tools/ci/signing_env.sh` and one to the workflow's `env:` block;
+`tools/ci/test_signing_env.py` covers the rest.
+
+That step also repairs the paste damage that has broken earlier runs, and says so
+when it does: a trailing newline or a byte-order mark on a base64 value, base64
+wrapped across lines by macOS `base64`, and spaces around an API key ID. A value
+that is present but not valid base64 — a PEM pasted instead of base64 of the PEM,
+which produced a 0-byte `.p8` and Xcode's `keyPathInvalid` exit 78 — is rejected
+there, by the secret's name, before the twenty-minute build.
+
 ## Replacing the provisioning profile (after enabling Game Center)
 
 A provisioning profile is a signed snapshot of an App ID's capabilities. It does
@@ -177,14 +204,32 @@ uploading a profile that would fail is pointless: the preflight rejects it by na
 
 ### 3. Replace the secret
 
+Put the value on the clipboard as base64 of the file's **bytes**. On Windows,
+write the file path out in full — a placeholder in a copy-pasted command is how
+`ReadAllBytes` ends up reporting "Illegal characters in path":
+
+```powershell
+# Windows. ReadAllBytes returns bytes; do NOT use Out-File or > to save base64,
+# because PowerShell 5 writes UTF-16LE and PowerShell 7 writes a UTF-8 BOM, and
+# both encode to base64 that decodes to something which is not your file.
+$b = [Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\Users\Andrew\Documents\GitHub\AstralBoom-iOS-Signing\Four_Realms.mobileprovision'))
+$b.Length          # multiple of 4, and hundreds of kilobytes for a profile
+Set-Clipboard $b
+```
+
 ```sh
-base64 -w0 FourRealms.mobileprovision > profile.b64     # macOS: base64 -i ... | tr -d '\n'
+# macOS / Linux
+base64 -w0 FourRealms.mobileprovision | pbcopy   # macOS: base64 -i ... | tr -d '\n'
 ```
 
 GitHub → the repository → **Settings → Secrets and variables → Actions** →
 `IOS_APP_STORE_PROFILE_BASE64` → **Update** → paste the whole single-line base64 →
 save. Never commit the file; `.gitignore` does not protect you from a mistake here,
 so do not put it in the working tree at all.
+
+If the value ends up under a different name, it still works — see
+*Other names for the same secrets* above. The **Resolve signing and upload
+secrets** step in the run log names the secret it read.
 
 Only this one secret changes. The `.p12` and its password stay as they are **as
 long as the certificate did not change**. If you had to create a new distribution

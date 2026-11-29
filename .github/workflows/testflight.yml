@@ -68,26 +68,61 @@ jobs:
           echo "IOS_BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
           echo "APPLE_TEAM_ID=$APPLE_TEAM_ID" >> "$GITHUB_ENV"
           echo "IOS_BUNDLE_ID=$IOS_BUNDLE_ID" >> "$GITHUB_ENV"
-      - name: Check required signing and upload secrets
+      - name: Resolve signing and upload secrets
         shell: bash
         env:
-          P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
-          P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
-          PROFILE_BASE64: ${{ secrets.IOS_APP_STORE_PROFILE_BASE64 }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          # Every spelling in use for each value. A GitHub secret is addressable
+          # only by its exact name, so a secret filed under a variant name reads
+          # as empty while looking perfectly configured. tools/ci/signing_env.sh
+          # picks whichever is set, normalises it, and names the source in the
+          # log. Adding a spelling here is the whole change needed to support it.
+          SECRET_IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          SECRET_IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          SECRET_IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          SECRET_IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          SECRET_IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          SECRET_IOS_APP_STORE_PROFILE_BASE64: ${{ secrets.IOS_APP_STORE_PROFILE_BASE64 }}
+          SECRET_IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          SECRET_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          SECRET_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          SECRET_ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          SECRET_ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
         run: |
           set -euo pipefail
+          . tools/ci/signing_env.sh
+          # Decide what this run actually needs *before* reading anything, so a
+          # stale or half-entered secret cannot fail a run that will not use it.
+          # `unsigned` in particular is advertised as a credentials-free build
+          # check; it must pass with no secrets at all.
           if [ "$SIGNING_MODE" = manual ]; then
-            for name in P12_BASE64 P12_PASSWORD PROFILE_BASE64; do
-              if [ -z "${!name}" ]; then echo "Missing manual-signing secret: $name; see docs/TESTFLIGHT.md" >&2; exit 1; fi
-            done
+            needed="P12_BASE64 P12_PASSWORD PROFILE_BASE64"
+          else
+            needed=""
           fi
           if [ "$SIGNING_MODE" = cloud ] || [ "$DO_UPLOAD" = true ]; then
-            for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64; do
-              if [ -z "${!name}" ]; then echo "Missing App Store Connect secret: $name; see docs/TESTFLIGHT.md" >&2; exit 1; fi
-            done
+            needed="$needed ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64"
+          fi
+          if [ -z "$needed" ]; then
+            echo "No signing or upload secrets are needed for this run ($SIGNING_MODE, upload off); skipping the check."
+            exit 0
+          fi
+          if ! signing_env_resolve $needed; then
+            echo "A secret is set but its value is malformed; see above. Nothing was changed." >&2
+            exit 1
+          fi
+          missing=''
+          for name in $needed; do
+            case " ${_SIGNING_ENV_UNSET-} " in
+              *" $name "*) missing="$missing $name" ;;
+            esac
+          done
+          if [ -n "$missing" ]; then
+            echo "These secrets are not set under any supported name:" >&2
+            signing_env_missing $missing >&2
+            echo "They belong in Settings -> Environments -> testflight. The job" >&2
+            echo "declares 'environment: testflight', so environment secrets shadow" >&2
+            echo "repository-level ones of the same name. See docs/TESTFLIGHT.md." >&2
+            exit 1
           fi
       - name: Download and verify Godot and matching export templates
         shell: bash
@@ -116,13 +151,23 @@ jobs:
         if: inputs.signing == 'manual'
         shell: bash
         env:
-          P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
-          P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
-          PROFILE_BASE64: ${{ secrets.IOS_APP_STORE_PROFILE_BASE64 }}
+          SECRET_IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          SECRET_IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          SECRET_IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          SECRET_IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          SECRET_IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          SECRET_IOS_APP_STORE_PROFILE_BASE64: ${{ secrets.IOS_APP_STORE_PROFILE_BASE64 }}
+          SECRET_IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
         run: |
           set -euo pipefail
+          . tools/ci/signing_env.sh
+          signing_env_resolve || { echo 'A signing secret is malformed; see above.' >&2; exit 1; }
           for name in P12_BASE64 P12_PASSWORD PROFILE_BASE64; do
-            if [ -z "${!name}" ]; then echo "Missing signing secret: $name; see docs/TESTFLIGHT.md" >&2; exit 1; fi
+            if [ -z "$(eval "printf '%s' \"\${$name}\"")" ]; then
+              echo "Missing manual-signing secret:" >&2
+              signing_env_missing "$name" >&2
+              exit 1
+            fi
           done
           umask 077
           printf '%s' "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/distribution.p12"
@@ -165,12 +210,14 @@ jobs:
         if: inputs.signing == 'cloud'
         shell: bash
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          SECRET_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          SECRET_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          SECRET_ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          SECRET_ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
         run: |
           set -euo pipefail
-          [[ "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo 'Invalid API key ID' >&2; exit 1; }
+          . tools/ci/signing_env.sh
+          signing_env_resolve || { echo 'An App Store Connect secret is malformed; see above.' >&2; exit 1; }
           umask 077
           mkdir -p "$RUNNER_TEMP/private_keys"
           printf '%s' "$ASC_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8"
@@ -190,15 +237,21 @@ jobs:
         if: inputs.upload
         shell: bash
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          SECRET_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          SECRET_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          SECRET_ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          SECRET_ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
         run: |
           set -euo pipefail
+          . tools/ci/signing_env.sh
+          signing_env_resolve || { echo 'An App Store Connect secret is malformed; see above.' >&2; exit 1; }
           for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64; do
-            if [ -z "${!name}" ]; then echo "Missing App Store Connect secret: $name; see docs/TESTFLIGHT.md" >&2; exit 1; fi
+            if [ -z "$(eval "printf '%s' \"\${$name}\"")" ]; then
+              echo "Missing App Store Connect secret:" >&2
+              signing_env_missing "$name" >&2
+              exit 1
+            fi
           done
-          [[ "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo 'Invalid API key ID' >&2; exit 1; }
           umask 077
           mkdir -p "$RUNNER_TEMP/private_keys"
           printf '%s' "$ASC_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8"
