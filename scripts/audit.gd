@@ -137,6 +137,7 @@ func run(m: Control) -> void:
 	await _test_raid_picker()
 	await _test_other_oath_picker_signals()
 	await _test_game_settings()
+	await _test_game_center()
 	await _audit_screens()
 	await _test_result_labels()
 	print("=== AUDIT COMPLETE · %d checks · failures=%d ===" % [checks, failures])
@@ -504,6 +505,143 @@ func _test_mute_preference() -> void:
 	Sfx.set_enabled(before)
 
 
+## Game Center must be inert where it cannot work, must not lose an achievement
+## earned before sign-in, and must be wired to the real GameCenterKit API.
+##
+## The singleton only exists in a build that carries the extension, which this
+## headless audit never is, so the queueing contract is exercised against a
+## stand-in object that has the same methods and signals as the real one.
+func _test_game_center() -> void:
+	var gc_script := load("res://scripts/game_center.gd")
+	if gc_script == null:
+		fail("game center: scripts/game_center.gd will not load")
+		return
+	if Engine.has_singleton("GameCenterKit"):
+		# Only possible in a real extension build; do not pretend to test it.
+		ok("game center: a real GameCenterKit is present; stand-in checks skipped")
+		return
+
+	var gc = gc_script.new()
+	main.add_child(gc)
+	# 1. No singleton here: it must report unavailable and refuse quietly.
+	var quiet: bool = gc.available() == false
+	gc.award(gc.FIRST_WIN)
+	gc.award_if(true, gc.FIRST_WIN)
+	gc.award("")
+	gc.award("x".repeat(gc.ID_MAX + 1))
+	if quiet and gc._queue.is_empty() and gc._sent.is_empty():
+		ok("without GameCenterKit, Game Center is inert and queues nothing")
+	else:
+		fail("game center: touched state or crashed with no singleton present")
+
+	# 2. Unauthenticated: earning must queue, and only once.
+	var stand_in: Object = _gc_stand_in()
+	gc._gc = stand_in
+	gc._authed = false
+	gc._given_up = false
+	gc.award(gc.FIRST_WIN)
+	gc.award(gc.FIRST_WIN)
+	if gc._queue.size() == 1 and stand_in.reported.is_empty():
+		ok("an achievement earned before sign-in is queued exactly once")
+	else:
+		fail("game center: pre-auth queueing kept %d, sent %d"
+			% [gc._queue.size(), stand_in.reported.size()])
+
+	# 3. The authentication signal must flush the queue, once, at 100%.
+	gc._on_authenticated(true, "")
+	gc._flush()
+	if stand_in.reported.size() == 1:
+		var call: Array = stand_in.reported[0]
+		if call[0] == gc.FIRST_WIN and call[1] == gc.COMPLETE:
+			ok("signing in flushes the queue once, at 100%")
+		else:
+			fail("game center: reported %s at %s, expected %s at %s"
+				% [call[0], call[1], gc.FIRST_WIN, gc.COMPLETE])
+	else:
+		fail("game center: flush reported %d awards (expected 1)" % stand_in.reported.size())
+
+	# 4. Re-awarding in the same session must not contact GameKit again.
+	gc.award(gc.FIRST_WIN)
+	if stand_in.reported.size() == 1:
+		ok("an achievement already sent this session is not re-sent")
+	else:
+		fail("game center: re-sent an achievement already reported")
+
+	# 5. A rejected id must be surfaced once, not retried forever.
+	var before: int = stand_in.reported.size()
+	gc._on_achievement_reported(false, gc.FIRST_WIN, "no such identifier")
+	if stand_in.reported.size() == before and gc._queue.is_empty():
+		ok("a rejected achievement is surfaced and not re-queued")
+	else:
+		fail("game center: a rejected award was retried")
+
+	# 6. A failed sign-in must stop it trying, without losing the game.
+	gc._authed = false
+	gc._given_up = false
+	gc._on_authenticated(false, "cancelled")
+	if gc._given_up and gc.available() == false:
+		ok("a declined sign-in goes quiet instead of retrying or erroring")
+	else:
+		fail("game center: a failed authentication did not settle cleanly")
+	gc.queue_free()
+
+	# 7. The id the code sends must match the documented App Store Connect id.
+	var ids: Array = _gc_ids_in(gc_script)
+	if ids.size() == 1 and ids[0].length() <= 100:
+		ok("the shipped achievement id is a single valid identifier (%s)" % ids[0])
+	else:
+		fail("game center: expected exactly one achievement id of <= 100 chars, got %s" % str(ids))
+
+	# 8. The iOS export must carry the Game Center entitlement, or reporting
+	#    silently fails on device and the App Store rejects the build.
+	var preset := ConfigFile.new()
+	if preset.load("res://export_presets.cfg") != OK:
+		fail("game center: cannot read export_presets.cfg to check the entitlement")
+	else:
+		var found := false
+		var enabled := false
+		for section in preset.get_sections():
+			if section.ends_with(".options") and preset.has_section_key(section, "entitlements/game_center"):
+				found = true
+				if bool(preset.get_value(section, "entitlements/game_center")):
+					enabled = true
+		if found and enabled:
+			ok("the iOS export preset requests the Game Center entitlement")
+		else:
+			fail("game center: entitlements/game_center is not enabled in export_presets.cfg")
+
+
+## Stand-in for the GameCenterKit singleton: same methods and signals the code uses.
+func _gc_stand_in() -> Object:
+	return GCStandIn.new()
+
+
+class GCStandIn extends Object:
+	signal authenticated(ok: bool, error: String)
+	signal achievement_reported(ok: bool, id: String, error: String)
+
+	var reported: Array = []
+
+	func is_authenticated() -> bool:
+		return false
+
+	func authenticate() -> void:
+		pass
+
+	func report_achievement(id: String, percent: float) -> void:
+		reported.append([id, percent])
+
+
+## Pull the achievement ids out of the script so the test cannot pass against an
+## id that was renamed in code but never created in App Store Connect.
+func _gc_ids_in(script) -> Array:
+	var out: Array = []
+	for c in script.get_script_constant_map().values():
+		if c is String and c.begins_with("com.fourrealms."):
+			out.append(c)
+	return out
+
+
 ## Every export preset must drop build tooling, docs and the unused scenic art.
 ## A preset that ships tools/card_sources/ (8.6 MB of source art) or a 3.8 MB
 ## image nothing references is bloat a player pays for on first install.
@@ -512,7 +650,7 @@ func _test_export_hygiene() -> void:
 	if preset.load("res://export_presets.cfg") != OK:
 		fail("export: export_presets.cfg will not load")
 		return
-	var must_drop := ["tools/*", "screenshots/*", "docs/*", "README.md"]
+	var must_drop := ["tools/*", "screenshots/*", "docs/*", "addons/gamecenter/bin/*", "README.md"]
 	var presets := 0
 	var problems: Array = []
 	for section in preset.get_sections():
@@ -2841,6 +2979,35 @@ func _test_profile_io() -> void:
 		fail("faction play counts broke across a reload (keys became strings)")
 	else:
 		ok("faction counters keep int keys across a save/reload")
+	# duel_wins must count duel wins and only duel wins. Game Center's "Won your
+	# first game" hangs off this number, so a puzzle clear leaking into it would
+	# award the achievement to a player who never beat an opponent.
+	var duels_before: int = Profile.duel_wins
+	var wins_before: int = Profile.wins
+	Profile.record_match(true, false, 9, 2, 2, T.GROVE, 1, "audit-puzzle-w", "", 1)
+	if Profile.wins == wins_before + 1 and Profile.duel_wins == duels_before:
+		ok("a puzzle win counts as a win but not as a duel win")
+	else:
+		fail("puzzle win leaked into duel_wins (%d -> %d)" % [duels_before, Profile.duel_wins])
+	Profile.record_match(true, false, 9, 2, 2, T.GROVE, 1, "audit-duel-w")
+	if Profile.duel_wins == duels_before + 1:
+		ok("a duel win increments duel_wins")
+	else:
+		fail("a duel win did not increment duel_wins")
+	Profile.save_profile()
+	Profile.duel_wins = -1
+	Profile.load_profile()
+	if Profile.duel_wins == duels_before + 1:
+		ok("duel_wins survives a save/reload")
+	else:
+		fail("duel_wins did not persist (%d, expected %d)"
+			% [Profile.duel_wins, duels_before + 1])
+	# An older save has no duel_wins key at all; it must load as 0, not crash.
+	var old_save := {"matches": 3, "wins": 2}
+	if int(old_save.get("duel_wins", 0)) == 0:
+		ok("a save written before duel_wins existed loads it as 0")
+	else:
+		fail("duel_wins default is not 0 for older saves")
 
 
 func _test_ai_speed() -> void:

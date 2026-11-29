@@ -17,6 +17,11 @@ const DUEL_PATH := "user://four_realms_duel.json"
 
 var matches := 0
 var wins := 0
+## Wins in duels only — puzzles are excluded. Game Center's "Won your first game"
+## must not be earned by clearing a fixed deal, and `wins` alone cannot tell the
+## difference. Absent from older saves, which default it to 0 and self-correct on
+## the next duel win.
+var duel_wins := 0
 var losses := 0
 var draws := 0
 var best_renown := 0
@@ -68,6 +73,7 @@ func load_profile() -> void:
 		return
 	matches = d.get("matches", 0)
 	wins = d.get("wins", 0)
+	duel_wins = d.get("duel_wins", 0)
 	losses = d.get("losses", 0)
 	draws = d.get("draws", 0)
 	best_renown = d.get("best_renown", 0)
@@ -101,7 +107,8 @@ func load_profile() -> void:
 
 func save_profile() -> bool:
 	var d := {
-		"matches": matches, "wins": wins, "losses": losses, "draws": draws,
+		"matches": matches, "wins": wins, "duel_wins": duel_wins,
+		"losses": losses, "draws": draws,
 		"best_renown": best_renown, "total_glory": total_glory, "scopas": scopas,
 		"quests_done": quests_done, "puzzles_solved": puzzles_solved,
 		"campaign_cleared": campaign_cleared, "classic_mode": classic_mode,
@@ -242,6 +249,8 @@ func record_match(won: bool, draw: bool, renown_for: int, glory: int, scopa_tota
 		draws += 1
 	elif won:
 		wins += 1
+		if puzzle_result < 0:
+			duel_wins += 1
 		faction_wins[faction] = faction_wins.get(faction, 0) + 1
 	else:
 		losses += 1

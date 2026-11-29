@@ -97,7 +97,7 @@ seasonal line without editing anything else. Two alternates to rotate through
 once the app has enough impressions to tell them apart:
 
 ```
-Scopa, but the table fights back. Four factions, four Oaths, four minutes a duel. No ads, no timers you cannot pause, no accounts.
+Scopa, but the table fights back. Four factions, four Oaths, four minutes a duel. No ads, no timers you cannot pause, no sign-up.
 ```
 ```
 A 40-card deck, four factions, and one rule: take the table. Learn in a minute, duel in four.
@@ -112,19 +112,19 @@ game, and you cannot know which wins for this audience without testing it.
 ## 3. Description — 4,000 characters, first ~255 visible
 
 Roughly 255 characters show before the "more" fold, which is about all many
-visitors ever read. The lead is written to survive truncation: at 259 characters
-the opening paragraph has already said *four-minute duel*, *no accounts*, *no
+visitors ever read. The lead is written to survive truncation: at 256 characters
+the opening paragraph has already said *four-minute duel*, *no sign-up*, *no
 ads* and *nothing held back for a purchase*. If Apple's fold cuts tighter on a
 smaller device, everything lost is atmosphere — the specific lines are in those
 first two paragraphs.
 
-Total 3,028 of 4,000 characters, so there is room to add a review quote or a
+Total 3,027 of 4,000 characters, so there is room to add a review quote or a
 "what's new" line later without cutting anything.
 
 ```
 You take the table. They take it back. Four minutes, and somebody has to blink.
 
-Most card games ask for an evening. A Quick Duel is one hand — about four minutes — and it is a complete game. No accounts, no ads, no energy, nothing held back for a purchase.
+Most card games ask for an evening. A Quick Duel is one hand — about four minutes — and it is a complete game. No sign-up, no ads, no energy, nothing held back for a purchase.
 
 Four Realms is Scopa reimagined as a fantasy duel: a 40-card deck across four factions, and one decision that repeats until the deck runs out — which cards to take, and which to leave as bait.
 
@@ -151,10 +151,10 @@ SIX WAYS TO PLAY
 • Campaign — four bosses, each with a rule that breaks yours. A veiled card, a fury that escalates, a doubled treasury, a regent who wins Banner ties.
 • Daily Puzzle — a fixed deal with a fixed goal in a fixed number of moves, solvable, and it rotates every day.
 • Fifteen Duel — only combinations totalling exactly 15 capture, and a card can never take its own value. A different game wearing the same deck.
-• Codex — the full rules, in the app, no account required.
+• Codex — the full rules, in the app, nothing to sign up for.
 
 HONEST ABOUT ITS OWN PRICE
-No accounts. No ads. No energy, no timers, no coins to buy, no card packs, no rarity, no power creep. Every cosmetic in the game is cosmetic. Nothing is held back for a purchase.
+No sign-up. No ads. No energy, no timers, no coins to buy, no card packs, no rarity, no power creep. Every cosmetic in the game is cosmetic. Nothing is held back for a purchase.
 
 It works offline, it works on the train, and it works in portrait or landscape on the phone you already have.
 
@@ -168,9 +168,13 @@ The lines that are doing the most work, and should survive any rewrite:
 
 - **"Most card games ask for an evening. A Quick Duel is one hand, about four
   minutes"** — the positioning.
-- **"No accounts. No ads. No energy, no timers, no coins to buy"** — in 2026
-  this is a feature, and it is *true* of this build, which is why it is safe to
-  say.
+- **"No sign-up. No ads. No energy, no timers, no coins to buy"** — in 2026
+  this is a feature, and it is true of this build. It is worth being precise about
+  *why*: the game has no account system of its own and never asks anyone to sign
+  up. On iOS it reports one achievement to Game Center using the Apple Account the
+  player already has, and declining that changes nothing about play. "No
+  sign-up" is the phrasing used throughout, precisely because it stays true
+  whether or not Game Center is in play.
 - **"the game plays a good move for you and says so"** — the timer behaviour is
   genuinely unusual and reading the code confirms it autocorrects rather than
   forfeits.
@@ -248,13 +252,17 @@ claim it. Verified, not assumed:
 - **No network code at all.** A search across `scripts/` for `HTTPRequest`,
   `HTTPClient`, `WebSocket`, any `http://` or `https://` URL, and
   `OS.shell_open` returns nothing.
-- **No third-party SDKs.** There is no `addons/` directory, and no reference to
-  IAP, Game Center, leaderboards, achievements, analytics, Firebase or Sentry
-  anywhere in `scripts/` or `project.godot`.
+- **One third-party component, and it is local.** `addons/gamecenter/` is the
+  MIT-licensed GameCenterKit extension (see `docs/GAME_CENTER.md`). It talks only
+  to Apple's own GameKit, for one achievement — no identifier, score or profile is
+  sent anywhere else, and there is no IAP, leaderboard, analytics, Firebase or
+  Sentry code in the project.
 - **No camera, microphone, photo library or Wi-Fi permission.** Every matching
   key in the iOS export preset is either `false` or an empty usage string, and
   Android declares no custom permissions.
-- **No account.** There is nothing to sign in to.
+- **No account of our own.** The game has no login and no server. On iOS it uses
+  the player's existing Game Center sign-in, which the player already has via
+  their Apple Account; declining it leaves the game fully playable.
 - **Progress is local.** `Profile` writes `user://four_realms_profile.json` and
   `user://four_realms_duel.json` into the app's own sandbox — the iOS preset sets
   `accessible_from_files_app=false` and `accessible_from_itunes_sharing=false`,
@@ -276,9 +284,13 @@ App Review reads this field. The note below is written for this app; the two
 placeholders must be filled before submitting.
 
 ```
-Four Realms is a single-player card game. There is no account, no login, no
-in-app purchase and no network access of any kind — the game is fully playable
-in airplane mode.
+Four Realms is a single-player card game. There is no login, no in-app purchase
+and no online gameplay — the game is fully playable in airplane mode.
+
+The only network use is Game Center, for a single achievement ("Won your first
+game") reported using the reviewer's own Apple Account. It is optional: if you
+decline Game Center, or play in airplane mode, nothing in the game changes and
+no error is shown.
 
 Everything is unlocked from the first launch. To reach the gameplay from the
 home screen: New Game → pick a faction → Quick Duel. A hand takes about four

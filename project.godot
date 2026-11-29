@@ -28,6 +28,11 @@ config/custom_user_dir_name.macos="Godot/app_userdata/Scopa- Four Realms"
 
 Sfx="*res://scripts/sfx.gd"
 Profile="*res://scripts/profile.gd"
+GameCenter="*res://scripts/game_center.gd"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/gamecenter/plugin.cfg")
 
 [debug]
 

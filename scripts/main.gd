@@ -70,6 +70,11 @@ func _ready() -> void:
 	add_child(_duel_backdrop)
 	_detect_low_spec()
 	_report_environment()
+	# Replay the achievement if the saved profile already earned it. Game Center
+	# keeps its own record, so without this a player who won before this build
+	# shipped would have to win again. duel_wins, not wins: a puzzle clear is not a
+	# won game. Inert off-platform; see scripts/game_center.gd.
+	GameCenter.award_if(Profile.duel_wins > 0, GameCenter.FIRST_WIN)
 	show_title(true)
 	# Guarded: the audit builds probe instances of this same script to measure
 	# layout, and an unguarded _ready() made each probe re-run the whole suite

@@ -28,9 +28,9 @@ desktop, and the fact that none of the excellent verification work runs automati
 |---|---|---|
 | Rules engine (`game/`) | **A** | Pure, serialisable, RNG-state-accurate, validated round-trip |
 | Persistence | **A−** | Atomic writes, strict `valid_save`, legacy-save path; no profile version key |
-| Verification (`audit.gd`) | **A−** | 49 test functions; **now executed**, 150 assertions, 0 failures against a headless 4.7.2 build. Top grade withheld: the suite had a latent parse error for the whole audit, so it was never actually running (see *Execution*) |
+| Verification (`audit.gd`) | **A−** | 50 test functions; **now executed**, 162 assertions, 0 failures against a headless 4.7.2 build. Top grade withheld: the suite had a latent parse error for the whole audit, so it was never actually running (see *Execution*) |
 | UI / screens | **B** | Correct and accessible; four modules extracted (score sheet, oath pickers, card anim, puzzle verdict) take `screens/duel.gd` to 2,063 lines. Still no positional lookups or dead hooks; the hand-summary orchestrator stays, and the file is still the largest screen. A real-device iPad portrait bug was found after this pass — see *Execution* |
-| Platform (Android/iOS) | **A−** | Back gesture, pause-safe clock, mute, real Android icons; still no pause-on-background |
+| Platform (Android/iOS) | **A−** | Back gesture, pause-safe clock, mute, real Android icons, Game Center achievement with the entitlement actually wired; still no pause-on-background |
 | Release hygiene | **A** | LICENSE, OFL text, icons on all targets, dev files and dead art excluded |
 | Tooling / CI | **A** | lint + audit on every push, Godot pinned by SHA-256; both jobs now observed green on GitHub (PR #1) |
 | Lint cleanliness | **A** | 0 syntax errors, 0 lint findings |
@@ -73,6 +73,41 @@ $ GODOT=/tmp/gbin/godot ./safe-check.sh
 [3/3] Running the self-test   ok — 150 checks passed, 0 failures
 ALL HEADLESS CHECKS PASSED.
 ```
+
+### Game Center — the one platform feature that could not be reached from the engine
+
+Adding a "Won your first game" achievement looked like a small job and is not.
+Verified against the `4.7.2-stable` sources rather than assumed:
+
+- `platform/ios/ios.h` is `class iOS : public AppleEmbedded` and nothing more;
+  `drivers/apple_embedded/apple_embedded.h` exposes only haptics, vibration and
+  `alert`. There is no GameKit binding in the engine.
+- `platform/ios/export/export_plugin.cpp` contains **zero** references to GameKit
+  or to entitlements. The entitlement is written by the shared Apple-embedded
+  exporter, `editor/export/editor_export_platform_apple_embedded.cpp`, which
+  declares the boolean export option `entitlements/game_center` **defaulting to
+  false** and emits `<key>com.apple.developer.game-center</key><true/>` only when
+  it is set.
+
+So a build can link GameKit, run, and silently fail every report because the
+entitlement was never written. Two switches were off by default and both had to be
+turned on: that export option, and the `[editor_plugins]` entry that loads
+`addons/gamecenter/plugin.gd` (without it the export never links
+`GameKit.framework` at all).
+
+The integration is `scripts/game_center.gd`, resolved by
+`Engine.has_singleton("GameCenterKit")` so that every other platform and the
+editor get a no-op. The audit covers the parts that can be tested without Apple's
+servers — queueing before sign-in, single-send per session, rejection handling,
+declined sign-in, the id format, and the preset flag — against a stand-in object
+with the same methods and signals. What it cannot cover is whether App Store
+Connect accepts the id; that is a one-time setup step, documented in
+`docs/GAME_CENTER.md`.
+
+The Apple binaries are 125 MB of static archives and are excluded from all four
+export filters; the `.gdextension` file stays so the iOS export still finds them.
+An audit check enforces the exclusion, because a 125 MB regression in an Android
+APK would otherwise go unnoticed.
 
 ### One more thing running it found: the suite ran twice
 

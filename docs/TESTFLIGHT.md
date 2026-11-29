@@ -14,6 +14,26 @@ device.** Before distributing it, run an unsigned build check, then test a signe
 build on an iPhone (including cold launch, orientation, touch, and resume).
 Apple processing and physical testing are separate from upload success.
 
+## Game Center in the build
+
+The iOS export now carries Game Center (one achievement; see
+`docs/GAME_CENTER.md`). Two things must stay true or the build will link GameKit
+and silently fail to report anything:
+
+- `entitlements/game_center=true` in the iOS preset — checked by the audit,
+- `[editor_plugins]` in `project.godot` loading `addons/gamecenter/plugin.cfg` —
+  this is what adds `GameKit.framework` at export time.
+
+After a successful run, confirm on the machine that built it before uploading:
+
+```sh
+unzip -o build/ios/ScopaFourRealms.ipa -d /tmp/ipa
+codesign -d --entitlements :- /tmp/ipa/Payload/*.app | grep -A1 game-center
+```
+
+And on the app version in App Store Connect, **tick the Game Center checkbox** —
+an upload carrying the entitlement is rejected without it.
+
 ## Recommended: cloud signing, no personal Mac
 
 1. Have an active Apple Developer Program membership and an app record in App

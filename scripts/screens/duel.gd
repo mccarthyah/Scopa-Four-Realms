@@ -1927,6 +1927,10 @@ func _record_match(puzzle_result: int = -1) -> void:
 		duel.campaign.get("id", ""), puzzle_result)
 	if _match_recorded:
 		Profile.clear_duel()
+		# Only for a newly recorded result: record_match() returns false for a
+		# replayed match id, so resuming a saved duel cannot re-award this.
+		# Puzzles are excluded — they score against a fixed deal, not an opponent.
+		GameCenter.award_if(won and puzzle_result < 0, GameCenter.FIRST_WIN)
 
 
 func _play_end_sound(w: int) -> void:
