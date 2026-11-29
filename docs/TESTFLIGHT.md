@@ -224,10 +224,28 @@ write the file path out in full — a placeholder in a copy-pasted command is ho
 # Windows. ReadAllBytes returns bytes; do NOT use Out-File or > to save base64,
 # because PowerShell 5 writes UTF-16LE and PowerShell 7 writes a UTF-8 BOM, and
 # both encode to base64 that decodes to something which is not your file.
-$b = [Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\Users\Andrew\Documents\GitHub\AstralBoom-iOS-Signing\Four_Realms.mobileprovision'))
-$b.Length          # multiple of 4, and hundreds of kilobytes for a profile
-Set-Clipboard $b
+$ErrorActionPreference = 'Stop'
+$f = 'C:\path\to\your\Four_Realms.mobileprovision'
+if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "No such file: $f" }
+$b = [IO.File]::ReadAllBytes($f)
+if ($b.Length -lt 1000) { throw "$f is only $($b.Length) bytes; a profile is tens of KB" }
+$s = [Convert]::ToBase64String($b)
+Set-Clipboard $s
+$s.Length          # multiple of 4
 ```
+
+**Prove the file exists before using it.** A PowerShell cmdlet that fails leaves
+its output variable `$null`, and a check written against that variable then
+fires and blames the wrong thing: a mistyped `.p12` path once produced
+`Wrong certificate:` with no subject, because `Get-PfxCertificate` had returned
+nothing at all. `$ErrorActionPreference = 'Stop'` plus a `Test-Path` first means
+the message you get is about the file, which is where the mistake is.
+
+File names are yours to choose. `VeloceDigital_Distribution.p12` and
+`AstralBoom_Distribution.p12` holding the same bytes produce byte-identical
+base64, and a `.p12`'s name is never read by Apple — only the certificate inside
+it matters, and the workflow checks that certificate's fingerprint against the
+profile.
 
 ```sh
 # macOS / Linux
