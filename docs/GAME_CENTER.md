@@ -43,17 +43,23 @@ Do this before the first build that ships Game Center.
 
 1. **Create the achievement.** App Store Connect → your app → **Game Center** →
    **Achievements** → **＋**. Then:
-   - **Reference name:** `First Win` (internal only, never shown to players)
-   - **Achievement ID:** `top.velocedigital.scopafourrealms.first_win` — exactly, case-sensitive.
-     It must match `GameCenter.FIRST_WIN` in `scripts/game_center.gd`. The audit
-     fails if the constant is not a single valid identifier, but only App Store
-     Connect knows whether it exists.
-   - **Point value:** `1`
-   - **Hidden:** no
+   - **Reference name / display name:** `Victory!!!` (as configured in App Store
+     Connect). The reference name is internal, the display name is what players
+     see; both can be renamed at any time without touching the code.
+   - **Achievement ID:** `top.velocedigital.scopafourrealms.first_win` — exactly,
+     case-sensitive. **This is the only field the code depends on, and renaming
+     the achievement does not change it.** Leave it alone unless you also edit
+     `GameCenter.FIRST_WIN`.
+     The audit fails if the constant is not a single valid identifier, but only
+     App Store Connect knows whether it exists.
+   - **Point value:** `10` (any value works — the game sends percent complete,
+     not points; the only hard limit is 1,000 total across all achievements)
+   - **Hidden:** no — a hidden achievement does **not** show the completion banner,
+     which is the whole player-facing point of this one
    - **Achievable more than once:** no
    - **Description / unearned + earned text:** player-facing, e.g.
      - Unearned: *Win your first duel.*
-     - Earned: *You won your first duel. The Four Realms take notice.*
+     - Earned: *Victory! You won your first duel. The Four Realms take notice.*
    - **Image:** required (1024×1024 PNG). The App Store Connect UI will not let you
      save without one.
 2. **Localise it** if you ship more than English; the game is English-only today.
@@ -174,8 +180,9 @@ authentication.
 
 GameKit reached the server and refused the id. Almost always one of:
 
-- `top.velocedigital.scopafourrealms.first_win` does not exist in App Store Connect.
-- It exists, but is **not live** yet (still a draft).
+- `top.velocedigital.scopafourrealms.first_win` does not exist in App Store
+  Connect, or still shows **Prepare for Submission** rather than being live. A
+  draft achievement is not visible to GameKit, so the report is refused.
 - Case or spelling differs. Ids are case-sensitive; the game sends the constant in
   `scripts/game_center.gd`, which the audit checks is a single valid identifier,
   but only App Store Connect knows whether it exists.
