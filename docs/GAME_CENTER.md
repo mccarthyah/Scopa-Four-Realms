@@ -64,10 +64,13 @@ Do this before the first build that ships Game Center.
    > Center checkbox.*
    Once a version is approved with Game Center enabled it cannot be turned off for
    that version — only for a later one. That is fine here: this is a first release.
-4. **The App ID capability needs no action.** Game Center (like In-App Purchase) is
-   enabled automatically for every App ID; the portal toggle is typically
-   greyed-out or absent. If you have previously *disabled* Game Center on the
-   identifier, re-enable it and regenerate the provisioning profile.
+4. **The App ID capability needs no action, but the *profile* does.** Game Center
+   (like In-App Purchase) is enabled automatically for every App ID; the portal
+   toggle is typically greyed-out or absent, so there is nothing to switch on.
+   What is *not* automatic: an App Store distribution profile generated **before**
+   Game Center was on the App ID does not carry the entitlement, and signing the
+   export fails. Regenerate the profile after this change lands and update
+   `IOS_APP_STORE_PROFILE_BASE64`. See *The errors you will actually see* below.
 
 There are no leaderboards, no multiplayer, no saved games and no `GKAccessPoint` in
 this integration, so nothing else to configure.
@@ -103,6 +106,90 @@ screen and adding one is out of scope for a single achievement.
 
 ---
 
+## The errors you will actually see
+
+These are the concrete failures, in the order you are likely to hit them. Each one
+is a real error string with a specific cause — not a guess.
+
+### 1. Export or signing fails, and the message does not mention Game Center
+
+```
+Provisioning profile "..." doesn't include the com.apple.developer.game-center entitlement.
+```
+
+or, from `xcodebuild`:
+
+```
+error: Provisioning profile ... doesn't include entitlement: com.apple.developer.game-center
+```
+
+**Cause.** The iOS export now writes that entitlement into the app. Your
+`IOS_APP_STORE_PROFILE_BASE64` secret holds a profile generated when the App ID had
+no Game Center. A profile is a signed snapshot of the App ID's capabilities — it
+does not gain a capability retroactively.
+
+**Fix.** In the Apple Developer portal: Certificates, Identifiers & Profiles → the
+App ID → confirm Game Center is enabled → Profiles → generate a **new** App Store
+distribution profile for that App ID → base64 it into
+`IOS_APP_STORE_PROFILE_BASE64`. The `check_profile.py` preflight now fails on this
+by name before Xcode is reached, so you will see it as a red step, not a signing
+error.
+
+A **wildcard** App ID (`com.fourrealms.*`) can never carry this entitlement. The
+profile has to be for `com.fourrealms.scopa` exactly.
+
+### 2. Upload rejected: "you must select the Game Center checkbox"
+
+The binary carries the entitlement; the *app version* does not have Game Center
+ticked. App Store Connect → your app → the version → Game Center → tick it.
+
+### 3. Runtime: `GameCenterKit` is not available
+
+`Engine.has_singleton("GameCenterKit")` is false, so `scripts/game_center.gd` does
+nothing at all — silently, by design. Check, in order:
+
+- You are running an **iOS build**, not the editor. The singleton never exists in
+  the editor, and there is no macOS equivalent on an iOS-only run.
+- `[editor_plugins]` in `project.godot` loads `res://addons/gamecenter/plugin.cfg`.
+  Without it the export never adds `GameKit.framework`. This is the most likely
+  cause, because it is a project setting and not part of the app.
+- `addons/gamecenter/gamecenter.gdextension` is present in the exported app, with
+  `compatibility_minimum = "4.5"` satisfied by 4.7.2.
+
+### 4. Runtime log: `authentication failed`
+
+The extension reports a failure via `authenticated(false, error)`. The game logs a
+warning and stops trying — it does not retry and does not interrupt play. Causes,
+most common first:
+
+- No Apple Account signed in under Settings → Game Center on that device.
+- Sandbox account not set up; see Apple's *Authenticating a player*.
+- Game Center not enabled for the App ID, so the entitlement means nothing.
+
+Note the state you are in when this happens: the achievement is **queued, not
+lost**, if it was earned before sign-in. It flushes on the next successful
+authentication.
+
+### 5. Runtime log: `achievement ... rejected`
+
+GameKit reached the server and refused the id. Almost always one of:
+
+- `com.fourrealms.scopa.first_win` does not exist in App Store Connect.
+- It exists, but is **not live** yet (still a draft).
+- Case or spelling differs. Ids are case-sensitive; the game sends the constant in
+  `scripts/game_center.gd`, which the audit checks is a single valid identifier,
+  but only App Store Connect knows whether it exists.
+- Point value or image is missing, so the achievement never saved.
+
+### 6. Achievement reports fine but no banner appears
+
+`showsCompletionBanner` is not controlled by the game — GameKit draws the banner.
+If a report succeeds and nothing shows, the achievement was **already earned** for
+that player. Game Center shows the banner once per achievement per account, so
+after the first award, re-earning is silent. Reset it for testing with
+`reset_achievements` in Apple's *Manage Game Progress* tooling, or a new sandbox
+account.
+
 ## What is deliberately not covered
 
 - **No Game Center button in the game.** One achievement does not justify a menu
@@ -115,17 +202,27 @@ screen and adding one is out of scope for a single achievement.
   is missing or misspelled. It is logged once via `push_warning` and dropped;
   retrying would just burn battery.
 
-## Troubleshooting
-
-| Symptom | Cause |
-| --- | --- |
-| No banner, no warning at all | `GameCenterKit` absent → extension not in the build, or wrong platform |
-| `achievement … rejected` in the log | id missing or misspelled in App Store Connect, or achievement not yet live |
-| `authentication failed` | No player signed in, sandbox account not set up, or device offline |
-| Upload rejected for the entitlement | Game Center checkbox not ticked on the app version |
-| Export fails to link GameKit | Editor plugin disabled — check `[editor_plugins]` in `project.godot` |
-
 ---
+
+## A note on Apple's "Initialize the local player"
+
+Apple's guidance is to authenticate at launch, on the shared `GKLocalPlayer`,
+before any other GameKit call — not behind a menu. `scripts/game_center.gd` does
+that: `_ready()` resolves the singleton, connects `authenticated`, and calls
+`authenticate()` immediately. It is an autoload, so this runs once at boot.
+
+Two parts of that article do not apply here and are worth being explicit about:
+
+- **GameKit bundle file / Game Progress Manager.** These are Xcode-side tools for
+  authoring and testing configuration. A Godot project exports to an Xcode
+  project and has no `.gchbundle` in source, so achievements are defined in App
+  Store Connect directly. Game Progress Manager still works for testing against
+  the exported build if you open it in Xcode.
+- **Game Center is not an authentication service.** Apple says so explicitly, and
+  this game treats it that way: the player's identity is never used, never stored,
+  and never sent anywhere. The only thing that leaves the device is "this Apple
+  Account completed achievement X". Declining sign-in costs the player nothing but
+  the banner.
 
 ## Licensing
 
