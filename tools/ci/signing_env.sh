@@ -120,6 +120,25 @@ signing_env_check_base64() {
         signing_env_bad "$1" "$2" "is ${#3} base64 characters, which is not a multiple of 4, so it is truncated or was edited by hand"
         return 1
     fi
+    # Base64 of a PowerShell 5 `Out-File` .txt is well-formed base64 that decodes
+    # to UTF-16, so every check above still passes: a UTF-16LE copy of a real .p8
+    # encodes to 648 characters, a multiple of 4, and only decodes to mojibake.
+    # The byte-order mark gives it away. Only the first two base64 characters are
+    # stable - the third depends on the next byte - and they are determined by
+    # the first decoded byte:
+    #   FF -> "//"  (UTF-16LE BOM; PowerShell 5 `>` and Out-File)
+    #   FE -> "/v"  (UTF-16BE BOM)
+    #   EF -> "77"  (UTF-8 BOM; PowerShell 7 Out-File)
+    # A real .p8 begins '-' and a .mobileprovision begins 0x30, which encode as
+    # "LS" and "MI". None of the three marks can occur in a healthy file.
+    case $3 in
+        //*|/v*)
+            signing_env_bad "$1" "$2" "decodes to UTF-16 text, not to the file. PowerShell 5 writes UTF-16 for > and Out-File, and base64 of that is still valid base64, so it is caught here instead. Encode the bytes: [Convert]::ToBase64String([IO.File]::ReadAllBytes('<file>'))"
+            return 1 ;;
+        77*)
+            signing_env_bad "$1" "$2" "starts with a UTF-8 byte-order mark, so it is base64 of a PowerShell 7 Out-File result rather than of the file. Encode the bytes: [Convert]::ToBase64String([IO.File]::ReadAllBytes('<file>'))"
+            return 1 ;;
+    esac
     return 0
 }
 

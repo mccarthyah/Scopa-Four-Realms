@@ -195,6 +195,37 @@ class SigningEnvTest(unittest.TestCase):
 
     # -- data that is present but wrong ------------------------------------
 
+    def test_utf16_text_is_rejected_by_name(self):
+        """PowerShell 5 `Out-File` writes UTF-16. The base64 of that is
+        well-formed and a multiple of 4, so it passed every other check and
+        only failed inside altool as an unreadable .p8."""
+        import base64
+        utf16 = b'\xff\xfe' + 'x'.encode('utf-16-le')
+        result = self.resolve({'SECRET_ASC_PRIVATE_KEY_BASE64':
+                               base64.b64encode(utf16).decode()})
+        self.assertNotEqual(self.status_of(result.stdout), 0)
+        self.assertIn('UTF-16', result.stderr)
+        self.assertIn('ASC_PRIVATE_KEY_BASE64', result.stderr)
+
+    def test_utf8_bom_from_powershell7_is_rejected_by_name(self):
+        import base64
+        result = self.resolve({'SECRET_IOS_DISTRIBUTION_P12_BASE64':
+                               base64.b64encode(b'\xef\xbb\xbf' + b'x').decode()})
+        self.assertNotEqual(self.status_of(result.stdout), 0)
+        self.assertIn('byte-order mark', result.stderr)
+
+    def test_a_real_p8_encoding_is_accepted(self):
+        """The shape produced by the documented PowerShell command."""
+        import base64
+        pem = (b'-----BEGIN PRIVATE KEY-----\n'
+               b'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n'
+               b'-----END PRIVATE KEY-----\n')
+        result = self.resolve({'SECRET_ASC_PRIVATE_KEY_BASE64':
+                               base64.b64encode(pem).decode()})
+        self.assertEqual(self.status_of(result.stdout), 0, result.stderr)
+        self.assertTrue(self.value_of(result.stdout, 'ASC_KEY_BASE64')
+                        .startswith('LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0t'))
+
     def test_raw_pem_is_rejected_by_name(self):
         """The exact mistake that produced a 0-byte .p8 and exit 78."""
         pem = '-----BEGIN PRIVATE KEY-----\\nMIGT\\n-----END PRIVATE KEY-----'
