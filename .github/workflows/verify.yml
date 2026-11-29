@@ -103,7 +103,7 @@ jobs:
           # A floor, not a target: "failures=0" is also what a suite that
           # silently stopped running would report. If a test is removed on
           # purpose, lower MIN_CHECKS in the same commit.
-          MIN_CHECKS=164
+          MIN_CHECKS=166
           checks=$(sed -n 's/.*AUDIT COMPLETE.* \([0-9][0-9]*\) checks.*/\1/p' \
                      "$RUNNER_TEMP/audit.log" | tail -1)
           : "${checks:=0}"

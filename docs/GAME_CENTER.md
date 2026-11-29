@@ -44,7 +44,7 @@ Do this before the first build that ships Game Center.
 1. **Create the achievement.** App Store Connect → your app → **Game Center** →
    **Achievements** → **＋**. Then:
    - **Reference name:** `First Win` (internal only, never shown to players)
-   - **Achievement ID:** `com.fourrealms.scopa.first_win` — exactly, case-sensitive.
+   - **Achievement ID:** `top.velocedigital.scopafourrealms.first_win` — exactly, case-sensitive.
      It must match `GameCenter.FIRST_WIN` in `scripts/game_center.gd`. The audit
      fails if the constant is not a single valid identifier, but only App Store
      Connect knows whether it exists.
@@ -135,8 +135,8 @@ distribution profile for that App ID → base64 it into
 by name before Xcode is reached, so you will see it as a red step, not a signing
 error.
 
-A **wildcard** App ID (`com.fourrealms.*`) can never carry this entitlement. The
-profile has to be for `com.fourrealms.scopa` exactly.
+A **wildcard** App ID (`top.velocedigital.*`) can never carry this entitlement. The
+profile has to be for `top.velocedigital.scopafourrealms` exactly.
 
 ### 2. Upload rejected: "you must select the Game Center checkbox"
 
@@ -174,7 +174,7 @@ authentication.
 
 GameKit reached the server and refused the id. Almost always one of:
 
-- `com.fourrealms.scopa.first_win` does not exist in App Store Connect.
+- `top.velocedigital.scopafourrealms.first_win` does not exist in App Store Connect.
 - It exists, but is **not live** yet (still a draft).
 - Case or spelling differs. Ids are case-sensitive; the game sends the constant in
   `scripts/game_center.gd`, which the audit checks is a single valid identifier,

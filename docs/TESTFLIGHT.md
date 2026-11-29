@@ -120,7 +120,7 @@ a distribution profile containing the matching certificate.
 
 A provisioning profile is a signed snapshot of an App ID's capabilities. It does
 not gain a capability later. Enabling Game Center therefore makes every existing
-profile stale, and **a wildcard profile (`com.fourrealms.*`) can never work** —
+profile stale, and **a wildcard profile (`top.velocedigital.*`) can never work** —
 Game Center needs an explicit App ID.
 
 Only the **manual** signing mode uses `IOS_APP_STORE_PROFILE_BASE64`. If you run
@@ -133,12 +133,12 @@ box ticked.
 
 On <https://developer.apple.com/account> → **Certificates, Identifiers & Profiles**:
 
-1. **Identifiers → App IDs →** `com.fourrealms.scopa`. Game Center is normally
+1. **Identifiers → App IDs →** `top.velocedigital.scopafourrealms`. Game Center is normally
    already on (it is enabled automatically for every App ID and the control is
    often greyed out). If it is genuinely off, switch it on and save.
 2. **Profiles → ＋** → **App Store Connect** (distribution — *not* Ad Hoc or
    Development).
-3. **App ID:** `com.fourrealms.scopa`, explicitly. Do not pick a wildcard.
+3. **App ID:** `top.velocedigital.scopafourrealms`, explicitly. Do not pick a wildcard.
 4. **Certificate:** an **Apple Distribution** certificate. It must be the same one
    whose `.p12` is in `IOS_DISTRIBUTION_P12_BASE64`, or signing fails with
    *"does not match any certificates"*.

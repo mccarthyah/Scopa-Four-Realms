@@ -591,6 +591,30 @@ func _test_game_center() -> void:
 		ok("the shipped achievement id is a single valid identifier (%s)" % ids[0])
 	else:
 		fail("game center: expected exactly one achievement id of <= 100 chars, got %s" % str(ids))
+	# The achievement id, the App ID and the App Store Connect record must share a
+	# bundle. They did not once: the game shipped one bundle identifier while the
+	# only App ID in the account was another, so every Game Center call was aimed
+	# at an app that did not exist and failed silently.
+	var bundle := _gc_bundle_id()
+	if bundle == "":
+		fail("game center: the iOS preset has no bundle identifier")
+	elif ids.size() == 1 and not str(ids[0]).begins_with(bundle + "."):
+		fail("game center: achievement id %s is not under the exported bundle %s"
+			% [ids[0], bundle])
+	else:
+		ok("the achievement id sits under the exported bundle (%s)" % bundle)
+	# iOS and Android must present the same identity. They drifted once, which is
+	# how the bundle/achievement mismatch above went unnoticed for a whole release.
+	var cfg := ConfigFile.new()
+	if cfg.load("res://export_presets.cfg") != OK:
+		fail("game center: cannot read export_presets.cfg for the identity check")
+	else:
+		var android_id := str(cfg.get_value("preset.0.options", "package/unique_name", ""))
+		var ios_id := str(cfg.get_value("preset.2.options", "application/bundle_identifier", ""))
+		if android_id != "" and android_id == ios_id:
+			ok("iOS and Android ship the same app identity (%s)" % ios_id)
+		else:
+			fail("app identity differs: iOS %r vs Android %r" % [ios_id, android_id])
 
 	# 8. The iOS export must carry the Game Center entitlement, or reporting
 	#    silently fails on device and the App Store rejects the build.
@@ -632,12 +656,28 @@ class GCStandIn extends Object:
 		reported.append([id, percent])
 
 
+## The bundle identifier the iOS preset actually exports. The achievement id has
+## to sit under this, and the App Store Connect app record has to match it, or
+## Game Center returns nothing and the build that "worked" ships dead.
+func _gc_bundle_id() -> String:
+	var preset := ConfigFile.new()
+	if preset.load("res://export_presets.cfg") != OK:
+		return ""
+	return str(preset.get_value("preset.2.options", "application/bundle_identifier", ""))
+
+
+func _gc_bundle_prefix() -> String:
+	var id := _gc_bundle_id()
+	return id + "." if id != "" else ""
+
+
 ## Pull the achievement ids out of the script so the test cannot pass against an
 ## id that was renamed in code but never created in App Store Connect.
 func _gc_ids_in(script) -> Array:
 	var out: Array = []
+	var id_prefix := _gc_bundle_prefix()
 	for c in script.get_script_constant_map().values():
-		if c is String and c.begins_with("com.fourrealms."):
+		if c is String and id_prefix != "" and c.begins_with(id_prefix):
 			out.append(c)
 	return out
 

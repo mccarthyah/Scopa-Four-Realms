@@ -21,7 +21,7 @@ const AUTH_TIMEOUT := 8.0
 
 ## Achievement ids in one place, so App Store Connect and the code cannot drift.
 ## Case-sensitive; must match App Store Connect exactly.
-const FIRST_WIN := "com.fourrealms.scopa.first_win"
+const FIRST_WIN := "top.velocedigital.scopafourrealms.first_win"
 
 var _gc: Object = null          ## the singleton, or null when unavailable
 var _auth_wait: float = 0.0

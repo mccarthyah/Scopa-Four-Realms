@@ -70,7 +70,7 @@ Result after the fixes:
 $ GODOT=/tmp/gbin/godot ./safe-check.sh
 [1/3] Importing assets        ok — 51 assets, no errors
 [2/3] Booting the game        ok — main loop running, stage -> title
-[3/3] Running the self-test   ok — 166 checks passed, 0 failures
+[3/3] Running the self-test   ok — 168 checks passed, 0 failures
 ALL HEADLESS CHECKS PASSED.
 ```
 
@@ -256,7 +256,7 @@ Lint     0 findings (was 307 before the P2 lint pass)
 Assets   card atlas 1664×1752 ✔ matches 8×208 × 6×292
          effect atlas 1040×388 ✔ matches EffectAtlas.WIDTH/HEIGHT
          all 12 UI nine-slice frames 96×96 (switches 144×76) ✔
-Runtime  Godot 4.7.2 headless — import 51 assets, boot clean, 166 assertions, 0 failures
+Runtime  Godot 4.7.2 headless — import 51 assets, boot clean, 168 assertions, 0 failures
 ```
 
 Reproduce:
@@ -444,7 +444,7 @@ pattern).
 misses subdirectories), and **does not upload any artifact**. The audit log stays in the step output,
 which is enough to read a failure without keeping a stored copy to expire.
 
-One assertion in it exists because the rest are not enough on their own: it requires **at least 164
+One assertion in it exists because the rest are not enough on their own: it requires **at least 166
 checks**. `failures=0` is equally true of a suite that ran a third of its tests, and a parse error in
 `audit.gd` is the concrete way that happened here. If a test is ever removed deliberately, the floor
 comes down in the same commit.
