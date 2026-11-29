@@ -217,10 +217,12 @@ signing_env_resolve() {
         signing_env_resolve_one "$_canonical"
     done
     if [ -z "$_SIGNING_ENV_UNSET" ]; then
-        printf '%s\n' 'All required signing and upload secrets resolved.'
-    else
-        printf '%s\n' "Not set:${_SIGNING_ENV_UNSET}"
+        printf '%s\n' 'All required signing and upload secrets are set.'
     fi
+    # Nothing is printed for an unset name here. The caller reports it with the
+    # secret names to create - signing_env_missing - because the canonical name
+    # is an internal alias. Printing both produced a log where "Not set:
+    # PROFILE_BASE64" appeared above the explanation, reading as two faults.
     [ "$_SIGNING_ENV_INVALID" -eq 0 ]
 }
 

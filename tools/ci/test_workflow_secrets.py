@@ -225,7 +225,13 @@ class ResolveStepTest(unittest.TestCase):
                      'IOS_CERTIFICATE_PASSWORD', 'IOS_APP_STORE_PROFILE_BASE64',
                      'IOS_PROVISIONING_PROFILE_BASE64', 'ASC_PRIVATE_KEY_BASE64'):
             self.assertIn(name, output)
-        self.assertIn('environment: testflight', output.replace('->', ':'))
+        # The message has to say where a secret goes, including the environment
+        # that shadows repository-level secrets of the same name.
+        self.assertIn('Environments -> testflight', output)
+        self.assertIn('shadow', output)
+        # And the canonical name must not appear as a bare "Not set:" line
+        # above the guidance, which read like a second, unexplained fault.
+        self.assertNotIn('Not set:', output)
 
     def test_cloud_without_upload_still_needs_the_api_key(self):
         """Cloud signing authenticates with the API key during export."""

@@ -117,11 +117,11 @@ jobs:
             esac
           done
           if [ -n "$missing" ]; then
-            echo "These secrets are not set under any supported name:" >&2
+            echo "This $SIGNING_MODE run needs secrets that are not set:" >&2
             signing_env_missing $missing >&2
-            echo "They belong in Settings -> Environments -> testflight. The job" >&2
-            echo "declares 'environment: testflight', so environment secrets shadow" >&2
-            echo "repository-level ones of the same name. See docs/TESTFLIGHT.md." >&2
+            echo "Add it in Settings -> Environments -> testflight -> Add secret." >&2
+            echo "The same names also work in Settings -> Secrets and variables ->" >&2
+            echo "Actions, unless an environment secret shadows them." >&2
             exit 1
           fi
       - name: Download and verify Godot and matching export templates
