@@ -115,7 +115,7 @@ const QUESTS := [
 ## QUINDICI is a ruleset variant, not a different kind of match: same deck, same
 ## Oaths, same scoring - only the capture rule changes.  Variants are chosen per
 ## match and never mixed inside one.
-enum Mode { QUICK, RANKED, CAMPAIGN, PUZZLE, QUINDICI }
+enum Mode { QUICK, RANKED, CAMPAIGN, PUZZLE, QUINDICI, CIRULLA }
 
 const MODE_INFO := {
 	Mode.QUICK: {
@@ -137,6 +137,11 @@ const MODE_INFO := {
 		"name": "Daily Puzzle",
 		"blurb": "A fixed deal. Hit the goal in time.",
 		"oaths": false, "hands": 1, "target": 0,
+	},
+	Mode.CIRULLA: {
+		"name": "Cirulla",
+		"blurb": "Captures, declarations and bonus points. First to 51.",
+		"oaths": false, "hands": 0, "target": 51,
 	},
 	Mode.QUINDICI: {
 		"name": "Fifteen Duel",

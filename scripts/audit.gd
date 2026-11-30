@@ -57,10 +57,8 @@ func smoke_test(m: Control) -> void:
 	print("=== SMOKE TEST OK — every screen built and drew ===")
 	get_tree().quit()
 
-
 func _wait_smoke(t: float) -> void:
 	await get_tree().create_timer(t).timeout
-
 
 func _smoke_report(label: String) -> void:
 	var cur: Control = main.current
@@ -81,7 +79,6 @@ func _smoke_report(label: String) -> void:
 		for c in n.get_children():
 			stack.append(c)
 	print("      nodes=", stack.size(), " (no script errors above = healthy)")
-
 
 func run(m: Control) -> void:
 	main = m
@@ -198,7 +195,6 @@ func _test_animation_settings() -> void:
 	on.queue_free()
 	await get_tree().process_frame
 
-
 func _tap_first_card(screen) -> bool:
 	var hand: Array = screen.duel.hands[0]
 	if hand.is_empty():
@@ -267,6 +263,22 @@ func _test_menu_sheets() -> void:
 			"codex":
 				title._open_codex()
 		await get_tree().process_frame
+		if entry[1] == "codex" and title._sheet_panel != null:
+			var labels := PackedStringArray()
+			for control in _walk_controls(title._sheet_panel):
+				if control is Label:
+					labels.append(control.text)
+			var contents := "\n".join(labels)
+			var missing := PackedStringArray()
+			for topic in ["Duel · standard Scopa", "Ranked Duel", "Campaign", "Fifteen Duel", "Cirulla", "Oaths, Favor & quests"]:
+				if not contents.contains(topic):
+					missing.append(topic)
+			if not contents.contains("51") or not contents.contains("7 of Grove") or not contents.contains("15"):
+				missing.append("variant rules")
+			if missing.is_empty():
+				ok("Codex explains each playable mode and its distinguishing rules")
+			else:
+				fail("Codex missing sections: " + ", ".join(missing))
 		title._codex_close()
 		await get_tree().process_frame
 	ok("campaign and codex sheets open without error")
@@ -293,7 +305,7 @@ func _test_settings_dialog() -> void:
 	title._build_modes()
 	title._scroll.scroll_vertical = 0
 	for i in range(4): await get_tree().process_frame
-	var button: Control = title.find_child("SettingsEntry", true, false)
+	var button: Control = title.find_child("SettingsButton", true, false)
 	if button == null or title.find_child("ClassicSettings", true, false) != null or title.find_child("TableSettings", true, false) != null or title.find_child("AnimationSettings", true, false) != null:
 		fail("settings: missing button or controls still on title page")
 	else:
@@ -422,7 +434,7 @@ func _test_settings_dialog() -> void:
 				if panel != null:
 					for n in _walk_controls(panel):
 						if n is Button and n.has_meta("setting_key"): reopened[n.get_meta("setting_key")] = n.button_pressed
-						if n is Button and n.text == "✕": close = n
+						if n is Button and n.name == "SheetClose": close = n
 						if n is Button and n.has_meta("card_back") and n.get_meta("card_back") == 2: reopened["back"] = n.button_pressed
 						if n is Button and n.has_meta("board_theme") and n.get_meta("board_theme") == 3: reopened["board"] = n.button_pressed
 				if reopened.get("classic_mode", false) \
@@ -664,7 +676,6 @@ func _gc_bundle_id() -> String:
 	if preset.load("res://export_presets.cfg") != OK:
 		return ""
 	return str(preset.get_value("preset.2.options", "application/bundle_identifier", ""))
-
 
 func _gc_bundle_prefix() -> String:
 	var id := _gc_bundle_id()
@@ -966,8 +977,61 @@ func _test_landscape_title() -> void:
 				good = false
 		if title._scroll.get_v_scroll_bar().max_value > title._scroll.get_v_scroll_bar().page + 1:
 			good = false
-		if title._mode_list.get_child_count() != 6:
+		var names := PackedStringArray()
+		for row in title._mode_list.get_children():
+			names.append(row.name)
+		if names != PackedStringArray(["ContinueEntry", "NewGameEntry", "CodexEntry", "AboutEntry"]):
 			good = false
+		var gear: Control = title.find_child("SettingsButton", true, false)
+		var title_bounds: Rect2 = title.get_global_rect()
+		if gear == null or not title_bounds.encloses(gear.get_global_rect()) or gear.size.x < 44 or gear.size.y < 44:
+			good = false
+		elif title._title_landscape and absf(gear.get_global_rect().position.x - (title_bounds.position.x + title._title_margin.get_theme_constant("margin_left"))) > 1.0:
+			good = false
+		elif not title._title_landscape and absf(gear.get_global_rect().end.x - (title_bounds.end.x - title._title_margin.get_theme_constant("margin_right"))) > 1.0:
+			good = false
+	for dims in [Vector2(1706, 960), Vector2(1280, 720), Vector2(540, 960), Vector2(720, 960)]:
+		host.size = dims
+		for i in range(8): await get_tree().process_frame
+		title._open_new_game()
+		for i in range(12): await get_tree().process_frame
+		var scroll: ScrollContainer = title._sheet_panel.get_meta("body").get_parent()
+		if scroll.get_v_scroll_bar().max_value > scroll.get_v_scroll_bar().page + 1:
+			good = false
+		var faction_column: Control = title._sheet_panel.find_child("FactionColumn", true, false)
+		if faction_column == null or not faction_column.is_ancestor_of(title._faction_power_text):
+			good = false
+		title._codex_close()
+		for i in range(4): await get_tree().process_frame
+		title._open_settings()
+		for i in range(12): await get_tree().process_frame
+		scroll = title._sheet_panel.get_meta("body").get_parent()
+		if dims.x >= 720 and scroll.get_v_scroll_bar().max_value > scroll.get_v_scroll_bar().page + 1:
+			good = false
+		var settings_grid: GridContainer = title._sheet_panel.get_meta("settings_grid")
+		if settings_grid.get_child_count() != 2:
+			good = false
+		title._codex_close()
+		for i in range(4): await get_tree().process_frame
+	host.size = Vector2(1706, 960)
+	for open_reading in [title._open_about, title._open_codex]:
+		open_reading.call()
+		for i in range(8): await get_tree().process_frame
+		var reading: Control = title._sheet_panel
+		var close: Button = reading.find_child("SheetClose", true, false)
+		var body: VBoxContainer = reading.get_meta("body")
+		var label: Label = body.get_child(0) as Label
+		if reading.size.x < 1200 or close == null or close.size.x < 64 or close.size.y < 64 or label == null:
+			good = false
+		elif label.get_theme_font_size("font_size") <= int(label.get_meta("reading_font_size")):
+			good = false
+		host.size = Vector2(540, 960)
+		for i in range(8): await get_tree().process_frame
+		if label.get_theme_font_size("font_size") != int(label.get_meta("reading_font_size")):
+			good = false
+		title._codex_close()
+		host.size = Vector2(1706, 960)
+		for i in range(4): await get_tree().process_frame
 	title.faction = T.HORDE
 	title._open_new_game()
 	for i in range(8): await get_tree().process_frame
@@ -977,15 +1041,13 @@ func _test_landscape_title() -> void:
 	if title.faction != T.HORDE or title._sheet_panel != sheet or title._faction_power_text.text != T.FACTIONS[T.HORDE].oath_short:
 		good = false
 	if good:
-		ok("six home actions and the complete record fit without scrolling across both orientations")
+		ok("four home actions, settings gear and the record fit across both orientations")
 	else:
 		fail("home navigation or record overflowed, scrolled, or lost state on rotation")
 	title._codex_close()
 	host.queue_free()
 	Profile.seen_intro = old_seen
 	await get_tree().process_frame
-
-
 
 func _test_settings_layout() -> void:
 	var old_seen: bool = Profile.seen_intro
@@ -999,7 +1061,7 @@ func _test_settings_layout() -> void:
 	for dims in [Vector2(320, 568), Vector2(360, 640), Vector2(540, 600)]:
 		host.size = dims
 		for i in range(6): await get_tree().process_frame
-		var settings: Control = title.find_child("SettingsEntry", true, false)
+		var settings: Control = title.find_child("SettingsButton", true, false)
 		var sr: Rect2 = settings.get_global_rect()
 		var hr: Rect2 = host.get_global_rect()
 		if sr.position.x < hr.position.x or sr.end.x > hr.end.x:
@@ -1067,7 +1129,7 @@ func _test_menu_pointer_input() -> void:
 	var title = main.current
 	title._codex_close()
 	# Every home destination is reachable through native touch events.
-	for name in ["NewGame", "Puzzle", "Codex", "Settings", "About"]:
+	for name in ["NewGame", "Codex", "About"]:
 		var row: Control = title._mode_list.get_node(name + "Entry")
 		_touch_menu_row(row)
 		for i in range(6): await get_tree().process_frame
@@ -1075,6 +1137,14 @@ func _test_menu_pointer_input() -> void:
 			fail("native touch did not open " + name)
 		title._codex_close()
 		await get_tree().process_frame
+	# Settings is a fixed gear rather than a home tile.
+	var gear: Control = title.find_child("SettingsButton", true, false)
+	_send_mouse_click(gear.get_global_rect().get_center())
+	for i in range(6): await get_tree().process_frame
+	if title._sheet_panel == null:
+		fail("settings gear did not open its sheet")
+	title._codex_close()
+	await get_tree().process_frame
 	# Mouse activation of the same row opens the mode chooser.
 	var new_game: Control = title._mode_list.get_node("NewGameEntry")
 	_send_mouse_click(new_game.get_global_rect().get_center())
@@ -1083,11 +1153,15 @@ func _test_menu_pointer_input() -> void:
 		fail("mouse click did not open New Game")
 		return
 	# Native touch launches each immediate game type from the chooser.
-	for spec in [["Duel", T.Mode.QUICK], ["Fifteen", T.Mode.QUINDICI], ["Ranked", T.Mode.RANKED]]:
+	for spec in [["Duel", T.Mode.QUICK], ["Fifteen", T.Mode.QUINDICI], ["Ranked", T.Mode.RANKED], ["Cirulla", T.Mode.CIRULLA]]:
 		title = main.current
 		title._open_new_game()
 		for i in range(6): await get_tree().process_frame
 		var row: Control = title._sheet_panel.find_child(spec[0] + "Entry", true, false)
+		var chooser_body: VBoxContainer = title._sheet_panel.get_meta("body")
+		var chooser_scroll: ScrollContainer = chooser_body.get_parent()
+		chooser_scroll.ensure_control_visible(row)
+		for i in range(4): await get_tree().process_frame
 		_touch_menu_row(row)
 		await get_tree().create_timer(0.9).timeout
 		if main.current.get("duel") == null or main.current.duel.mode != spec[1]:
@@ -1112,6 +1186,21 @@ func _test_menu_pointer_input() -> void:
 		if power_panel.size.distance_to(power_size) > 0.5:
 			fail("faction summary changed the panel size")
 	last_faction.pressed.emit()
+	var cirulla: Control = title._sheet_panel.find_child("CirullaEntry", true, false)
+	var mode_body: VBoxContainer = title._sheet_panel.get_meta("body")
+	var mode_scroll: ScrollContainer = mode_body.get_parent()
+	mode_scroll.ensure_control_visible(cirulla)
+	for i in range(4): await get_tree().process_frame
+	_touch_menu_row(cirulla)
+	await get_tree().create_timer(0.9).timeout
+	if main.current.get("duel") == null or main.current.duel.mode != T.Mode.CIRULLA or main.current.duel.player_faction != T.CROWN:
+		fail("Cirulla lost the selected faction")
+	main.show_title()
+	for i in range(6): await get_tree().process_frame
+	title = main.current
+	title._open_new_game()
+	for i in range(6): await get_tree().process_frame
+	title._faction_buttons[-1].pressed.emit()
 	var campaign: Control = title._sheet_panel.find_child("CampaignEntry", true, false)
 	_touch_menu_row(campaign)
 	for i in range(6): await get_tree().process_frame
@@ -1127,8 +1216,7 @@ func _test_menu_pointer_input() -> void:
 	Profile.clear_duel()
 	main.show_title()
 	for i in range(6): await get_tree().process_frame
-	ok("home actions accept touch and mouse; all four New Game routes launch")
-
+	ok("home actions accept touch and mouse; all five New Game routes launch")
 
 func _touch_menu_row(row: Control) -> void:
 	var press := InputEventScreenTouch.new()
@@ -1142,11 +1230,8 @@ func _touch_menu_row(row: Control) -> void:
 	release.pressed = false
 	get_viewport().push_input(release, true)
 
-
-
 func _send_mouse_click(pos: Vector2) -> void:
 	_send_mouse_button(pos, MOUSE_BUTTON_LEFT)
-
 
 func _send_mouse_button(pos: Vector2, button: MouseButton) -> void:
 	var motion := InputEventMouseMotion.new()
@@ -1160,7 +1245,6 @@ func _send_mouse_button(pos: Vector2, button: MouseButton) -> void:
 		event.position = pos
 		event.global_position = pos
 		get_viewport().push_input(event, true)
-
 
 func _walk_controls(n: Node) -> Array:
 	var out: Array = []
@@ -1797,7 +1881,6 @@ func _test_quindici() -> void:
 	else:
 		fail("classic capture changed by the variant")
 
-
 func _sort_key(g: Array) -> String:
 	var s: Array = g.duplicate()
 	s.sort()
@@ -2002,7 +2085,6 @@ func _test_back_gesture() -> void:
 	else: fail("title quit confirm left a stranded blocker")
 	title.queue_free()
 	await get_tree().process_frame
-
 
 func _dim_count(n: Node) -> int:
 	var c := 0
@@ -2311,11 +2393,9 @@ func _test_other_oath_picker_signals() -> void:
 	screen.queue_free()
 	await get_tree().process_frame
 
-
 func fail(msg: String) -> void:
 	failures += 1
 	print("FAIL: ", msg)
-
 
 func ok(msg: String) -> void:
 	checks += 1
@@ -2360,7 +2440,6 @@ func _test_capture_math() -> void:
 		fail("primiera values wrong")
 	else:
 		ok("primiera values")
-
 
 func _test_rules() -> void:
 	var d = DuelScript.new({"mode": T.Mode.QUICK, "seed": 3})
@@ -2462,7 +2541,6 @@ func _test_raid_rules() -> void:
 	else:
 		ok("Raid cannot select a veiled card")
 
-
 func _test_ai_games() -> void:
 	var games := 0
 	var cards_ok := true
@@ -2541,7 +2619,6 @@ func _test_ai_games() -> void:
 		ok("every game reached a terminal state")
 	print("  info  %d games · %d scopas (%.2f/game) · %d drawn" % [games, scopa_total, float(scopa_total) / games, draws])
 
-
 func _test_quests() -> void:
 	var d = DuelScript.new({"mode": T.Mode.QUICK, "seed": 11})
 	if d.quests.size() != 2:
@@ -2560,7 +2637,6 @@ func _test_quests() -> void:
 			ok("puzzle '%s' solvable in %d moves: %s" % [pz.name, solved.size(), _fmt_line(solved)])
 	if T.PUZZLES.size() != 3:
 		fail("expected three puzzles")
-
 
 func _fmt_line(line: Array) -> String:
 	var parts: Array = []
@@ -2601,7 +2677,6 @@ func _solve_puzzle(pz: Dictionary, line: Array, depth: int):
 	# also allow finisher lines that end the hand
 	return null
 
-
 func _puzzle_goal_met(d, goal: String) -> bool:
 	match goal:
 		"scopa":
@@ -2613,7 +2688,6 @@ func _puzzle_goal_met(d, goal: String) -> bool:
 		"captures":
 			return d.captured[0].size() >= 12
 	return false
-
 
 func _test_save_resume() -> void:
 	var a = DuelScript.new({"mode": T.Mode.QUICK, "seed": 77, "player_faction": T.GROVE, "bot_faction": T.CROWN})
@@ -2641,7 +2715,6 @@ func _test_save_resume() -> void:
 			fail("restored duel rejected a legal move")
 		else:
 			ok("restored duel continues cleanly")
-
 
 func _test_puzzle_limits_and_legacy_saves() -> void:
 	# The Runestone challenge allows two moves, despite having three hand cards.
@@ -2692,7 +2765,6 @@ func _test_puzzle_limits_and_legacy_saves() -> void:
 	else:
 		ok("random generator state survives save/resume")
 
-
 func _test_capture_choice() -> void:
 	var screen = DuelScreen.new()
 	screen.config = {"mode": T.Mode.QUICK}
@@ -2730,7 +2802,6 @@ func _test_capture_choice() -> void:
 	screen.queue_free()
 	Profile.clear_duel()
 
-
 func _test_hand_dimming() -> void:
 	var card = CardViewScript.new()
 	card._fig = 1.0
@@ -2742,7 +2813,6 @@ func _test_hand_dimming() -> void:
 	else:
 		fail("hand card opacity remained stale after changing turns")
 	card.free()
-
 
 func _test_game_settings() -> void:
 	var window := get_window()
@@ -2834,7 +2904,6 @@ func _test_game_settings() -> void:
 	else:
 		fail("in-game Settings failed its pause, sizing, preference or resume checks")
 
-
 func _test_result_labels() -> void:
 	for sample in [[[8, 3], "YOU WIN!"], [[2, 7], "OPPONENT WINS"], [[4, 4], "MATCH DRAW"]]:
 		var screen = DuelScreen.new()
@@ -2857,7 +2926,6 @@ func _test_result_labels() -> void:
 		screen.queue_free()
 		await get_tree().process_frame
 	ok("result screens label wins, losses, draws and both player scores")
-
 
 func _test_completed_hand_resume() -> void:
 	var original = DuelScript.new({"mode": T.Mode.RANKED, "seed": 414, "player_faction": T.GROVE,
@@ -2886,7 +2954,6 @@ func _test_completed_hand_resume() -> void:
 		fail("save validation accepted an invalid card ID")
 	else:
 		ok("save validation rejects an invalid card ID")
-
 
 func _test_veiled_capture() -> void:
 	var duel = DuelScript.new({"mode": T.Mode.CAMPAIGN, "campaign": T.CAMPAIGNS[0]})
@@ -2953,7 +3020,6 @@ func _test_veil_never_returns() -> void:
 		for leak in leaks.slice(0, 3):
 			print("      ", leak)
 		fail("the Warden's veil returned after lifting, or was never set (%d of %d deals had a veil)" % [veiled_seen, hands_checked])
-
 
 func _test_profile_io() -> void:
 	# integers must survive a JSON round-trip as integers (card ids are ints)
@@ -3049,7 +3115,6 @@ func _test_profile_io() -> void:
 	else:
 		fail("duel_wins default is not 0 for older saves")
 
-
 func _test_ai_speed() -> void:
 	var d = DuelScript.new({"mode": T.Mode.QUICK, "seed": 5})
 	var t0 := Time.get_ticks_usec()
@@ -3061,7 +3126,6 @@ func _test_ai_speed() -> void:
 		fail("AI move choice too slow: %.0f us" % us)
 	else:
 		ok("AI move choice %.0f us (hint + bot turn cost)" % us)
-
 
 func _quest_exists(k: String) -> bool:
 	for q in T.QUESTS:
@@ -3131,7 +3195,6 @@ func _audit_screens() -> void:
 	await get_tree().create_timer(0.8).timeout
 	_report_tree(main.current, "PUZZLE")
 	await _test_ui_paths()
-
 
 func _test_ui_paths() -> void:
 	# every faction's Oath sheet must build and close without error
@@ -3352,13 +3415,11 @@ func _check_modals_on_screen() -> void:
 			ok("guide sheet still sized after rebuilding the title screen (%.0f px tall)" % r2.size.y)
 	t2._codex_close()
 
-
 func _scroll_extent(node: Node) -> int:
 	var sc := _find_scroll(node)
 	if sc == null:
 		return 0
 	return sc.get_child(0).size.y
-
 
 func _find_scroll(node: Node) -> ScrollContainer:
 	if node is ScrollContainer:
@@ -3388,7 +3449,6 @@ func _check_drawn_cards(node: Node, label: String) -> void:
 		for c in n.get_children():
 			stack.append(c)
 
-
 func _all_labels(node: Node) -> Array:
 	var out: Array = []
 	if node is Label:
@@ -3396,7 +3456,6 @@ func _all_labels(node: Node) -> Array:
 	for c in node.get_children():
 		out.append_array(_all_labels(c))
 	return out
-
 
 func _report_tree(node: Node, label: String, depth: int = 0) -> void:
 	if node == null:

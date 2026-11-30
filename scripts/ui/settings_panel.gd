@@ -32,14 +32,19 @@ static func populate(sheet: PanelContainer, close: Callable, reflow: Callable, i
 		section.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		gameplay_rows.add_child(section)
 	left.add_child(_cosmetics_panel())
+	var right := VBoxContainer.new()
+	right.name = "SettingsRightColumn"
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 12)
+	grid.add_child(right)
 	var sound := _sound_panel()
 	sound.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sound.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	grid.add_child(sound)
+	right.add_child(sound)
 	var animation := _animation_panel()
 	animation.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	animation.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	grid.add_child(animation)
+	right.add_child(animation)
 	var outer: VBoxContainer = body.get_parent().get_parent()
 	var done := UI.button("Back" if in_game else "Done", "primary", 22)
 	done.name = "SettingsDone"
@@ -69,8 +74,10 @@ static func layout(sheet: PanelContainer, area: Vector2, wide: bool, maximum: fl
 	sheet.offset_left = -width * 0.5
 	sheet.offset_right = width * 0.5
 	var grid: GridContainer = sheet.get_meta("settings_grid")
-	grid.columns = 2 if wide and width >= 900.0 else 1
-	var factor := 1.3 if wide else 1.0
+	grid.columns = 2 if width >= 560.0 else 1
+	# Keep 44px touch targets and use both columns rather than scaling vertically
+	# until the second row is pushed out of view on landscape phones.
+	var factor := 1.1 if wide and area.y >= 900.0 else 1.0
 	var controls: Array[Node] = [sheet]
 	while not controls.is_empty():
 		var control := controls.pop_back() as Node

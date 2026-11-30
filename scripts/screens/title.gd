@@ -34,6 +34,7 @@ var _codex: Control
 var _sheet_panel: PanelContainer
 var _scroll: ScrollContainer
 var _title_margin: MarginContainer
+var _settings_button: Button
 var _title_columns: HBoxContainer
 var _title_left: VBoxContainer
 var _title_right: VBoxContainer
@@ -127,6 +128,25 @@ func _build() -> void:
 	col.add_child(_mode_list)
 	_build_modes()
 
+	# A fixed, safe-area-aligned control stays reachable even when the title scrolls.
+	_settings_button = UI.button("", "ghost", 38)
+	_settings_button.name = "SettingsButton"
+	_settings_button.tooltip_text = "Settings"
+	_settings_button.custom_minimum_size = Vector2(72, 72)
+	_settings_button.z_index = 5
+	# Draw the gear instead of relying on a Unicode glyph absent from iOS fonts.
+	_settings_button.draw.connect(func():
+		var center := _settings_button.size * 0.5
+		var color := UI.GOLD
+		for i in range(8):
+			var direction := Vector2.RIGHT.rotated(TAU * i / 8.0)
+			_settings_button.draw_line(center + direction * 13.0, center + direction * 21.0, color, 6.0, true)
+		_settings_button.draw_arc(center, 13.0, 0.0, TAU, 48, color, 5.0, true)
+		_settings_button.draw_arc(center, 5.0, 0.0, TAU, 32, color, 3.0, true))
+	_settings_button.pressed.connect(_open_settings)
+	add_child(_settings_button)
+	_settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+
 	var stats := _stats_panel()
 	col.add_child(stats)
 	_title_parts = [mast, _mode_list, stats]
@@ -216,6 +236,16 @@ func _update_title_layout() -> void:
 			_title_margin.add_theme_constant_override("margin_right", int(maxf(24, global_position.x + size.x - bottom_right.x)))
 			_title_margin.add_theme_constant_override("margin_top", int(maxf(16, top_left.y)))
 			_title_margin.add_theme_constant_override("margin_bottom", int(maxf(16, viewport.y - bottom_right.y)))
+	# Landscape places Settings at the safe top left; portrait keeps it at the right.
+	var gear_top := float(_title_margin.get_theme_constant("margin_top"))
+	var gear_left := float(_title_margin.get_theme_constant("margin_left"))
+	var gear_right := float(_title_margin.get_theme_constant("margin_right"))
+	_settings_button.anchor_left = 0.0 if wide else 1.0
+	_settings_button.anchor_right = 0.0 if wide else 1.0
+	_settings_button.offset_left = gear_left if wide else -gear_right - 72.0
+	_settings_button.offset_right = gear_left + 72.0 if wide else -gear_right
+	_settings_button.offset_top = gear_top
+	_settings_button.offset_bottom = gear_top + 72.0
 	# How much the record text may grow. Width alone is the wrong budget: an iPad
 	# portrait is 720x960 in canvas units, so it scaled the record to 1.3x on a
 	# canvas 209 px SHORTER than the 540x960 phone the layout was tuned for, and
@@ -389,21 +419,33 @@ func _layout_sheet() -> void:
 		return
 	_sheet_panel.anchor_left = 0.5
 	_sheet_panel.anchor_right = 0.5
-	var settings := _sheet_panel.has_meta("settings")
-	var maximum := 1280.0 if settings and _title_landscape else 820.0
+	var reading := _sheet_panel.has_meta("reading_sheet")
+	var maximum := 1280.0 if reading and _title_landscape else 820.0
 	var width := minf(size.x * 0.92, maximum)
 	_sheet_panel.offset_left = -width * 0.5
 	_sheet_panel.offset_right = width * 0.5
+	if reading:
+		var controls: Array[Node] = [_sheet_panel]
+		while not controls.is_empty():
+			var control := controls.pop_back() as Node
+			controls.append_array(control.get_children())
+			if control is Label:
+				if not control.has_meta("reading_font_size"):
+					control.set_meta("reading_font_size", control.get_theme_font_size("font_size"))
+				var base: int = control.get_meta("reading_font_size")
+				control.add_theme_font_size_override("font_size", int(round(base * (1.35 if _title_landscape else 1.0))))
 	if _sheet_panel.has_meta("navigation_body"):
 		var layout: GridContainer = _sheet_panel.get_meta("navigation_layout")
 		var factions: GridContainer = _sheet_panel.get_meta("navigation_factions")
 		var modes: GridContainer = _sheet_panel.get_meta("navigation_modes")
 		layout.columns = 2 if _title_landscape else 1
-		modes.columns = 1 if _title_landscape else 2
+		modes.columns = 2
 		for button in factions.get_children():
-			button.custom_minimum_size.y = 230.0 if _title_landscape else 140.0
-		_faction_power_title.add_theme_font_size_override("font_size", 28 if _title_landscape else 24)
-		_faction_power_text.add_theme_font_size_override("font_size", 26 if _title_landscape else 20)
+			button.custom_minimum_size.y = clampf(size.y * (0.17 if _title_landscape else 0.105), 72.0, 160.0)
+		for row in modes.get_children():
+			row.custom_minimum_size.y = clampf(size.y * 0.10, 70.0, 100.0)
+		_faction_power_title.add_theme_font_size_override("font_size", 22 if size.y < 800 else 26)
+		_faction_power_text.add_theme_font_size_override("font_size", 18 if size.y < 800 else 22)
 		var power_font := _faction_power_text.get_theme_font("font")
 		var power_size := _faction_power_text.get_theme_font_size("font_size")
 		_faction_power_text.custom_minimum_size.y = power_font.get_height(power_size) * 2.0 + 4.0
@@ -481,11 +523,11 @@ func _faction_card(f: int) -> Button:
 	pp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(pp)
 	b.resized.connect(func():
-		caption.offset_top = -78 if _title_landscape else -45
+		caption.offset_top = -54 if _title_landscape else -45
 		nm.add_theme_font_override("font", ThemeDB.fallback_font if _title_landscape else UI.font_title())
 		pp.add_theme_font_override("font", ThemeDB.fallback_font if _title_landscape else UI.font_body())
-		nm.add_theme_font_size_override("font_size", 30 if _title_landscape else (14 if b.size.x < 80 else 18))
-		pp.add_theme_font_size_override("font_size", 23 if _title_landscape else 14))
+		nm.add_theme_font_size_override("font_size", 21 if _title_landscape else (14 if b.size.x < 80 else 18))
+		pp.add_theme_font_size_override("font_size", 16 if _title_landscape else 14))
 
 	return b
 
@@ -520,18 +562,13 @@ func _build_modes() -> void:
 	var entries := [
 		["Continue", "Resume your duel" if saved else "No saved duel", "RESUME", _resume_duel, Color("9d7fe0")],
 		["New Game", "Choose a mode", "QUICK", _open_new_game, UI.GOLD],
-		["Puzzle", "Today's challenge", "PUZZLE", _open_puzzle, Color("5fae68")],
 		["Codex", "How to play", "LEARN", _open_codex, UI.TEXT_DIM],
-		["Settings", "Preferences", "SETTINGS", _open_settings, UI.TEXT_DIM],
 		["About", "Four Realms", "ABOUT", _open_about, UI.TEXT_DIM],
 	]
 	for entry in entries:
 		var row := _mode_row(entry[0], entry[1], entry[2], entry[3], entry[4])
 		row.name = entry[0].replace(" ", "") + "Entry"
 		_mode_list.add_child(row)
-		if entry[0] == "Settings":
-			var action: Button = row.get_meta("action")
-			action.name = "SettingsButton"
 		if entry[0] == "Continue" and not saved:
 			row.modulate.a = 0.45
 			var arrow: Button = row.get_meta("action")
@@ -551,12 +588,17 @@ func _open_new_game() -> void:
 	layout.add_theme_constant_override("h_separation", 16)
 	layout.add_theme_constant_override("v_separation", 12)
 	body.add_child(layout)
+	var faction_column := VBoxContainer.new()
+	faction_column.name = "FactionColumn"
+	faction_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	faction_column.add_theme_constant_override("separation", 8)
+	layout.add_child(faction_column)
 	var factions := GridContainer.new()
 	factions.columns = 2
 	factions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	factions.add_theme_constant_override("h_separation", 8)
 	factions.add_theme_constant_override("v_separation", 8)
-	layout.add_child(factions)
+	faction_column.add_child(factions)
 	for f in range(4):
 		var button := _faction_card(f)
 		button.custom_minimum_size.y = 160.0
@@ -571,7 +613,7 @@ func _open_new_game() -> void:
 	var power := PanelContainer.new()
 	power.name = "FactionPower"
 	power.add_theme_stylebox_override("panel", UI.fantasy_style("panel", 12, 8))
-	choices.add_child(power)
+	faction_column.add_child(power)
 	var power_content := VBoxContainer.new()
 	power_content.add_theme_constant_override("separation", 4)
 	power.add_child(power_content)
@@ -587,9 +629,6 @@ func _open_new_game() -> void:
 	_faction_power_text.max_lines_visible = 2
 	_faction_power_text.add_theme_font_override("font", ThemeDB.fallback_font)
 	power_content.add_child(_faction_power_text)
-	var usage := UI.label("Oaths are off in Classic mode" if Profile.classic_mode else "1 Favor · Once per hand", 18, UI.TEXT_DIM, false, true)
-	usage.add_theme_font_override("font", ThemeDB.fallback_font)
-	power_content.add_child(usage)
 	_refresh_factions()
 	var modes := GridContainer.new()
 	modes.columns = 2
@@ -599,9 +638,10 @@ func _open_new_game() -> void:
 	choices.add_child(modes)
 	var entries := [
 		["Duel", "One hand", "QUICK", func(): _launch(T.Mode.QUICK), UI.GOLD],
-		["Fifteen", "Capture totals of 15", "XV", _launch_quindici, Color("6fa8d4")],
+		["Fifteen", "Capture 15’s", "XV", _launch_quindici, Color("6fa8d4")],
 		["Ranked", "Best of three", "RANKED", _open_ranked, Color("9d7fe0")],
 		["Campaign", "Four bosses", "CAMPAIGN", _open_campaign, Color("c86f4a")],
+		["Cirulla", "First to 51", "CIRULLA", func(): _launch(T.Mode.CIRULLA, {"oaths": false}), Color("5fae68")],
 	]
 	for entry in entries:
 		var row := _mode_row(entry[0], entry[1], entry[2], entry[3], entry[4], false)
@@ -623,12 +663,14 @@ func _open_new_game() -> void:
 
 func _open_about() -> void:
 	var sheet := _sheet("ABOUT FOUR REALMS")
+	sheet.set_meta("reading_sheet", true)
 	var body: VBoxContainer = sheet.get_meta("body")
 	body.add_child(_para("Four Realms is a fantasy card game inspired by Scopa. Choose Forge, Grove, Horde or Crown and play with faction Oaths, public quests and quick duels."))
 	body.add_child(_para("Version 1.0"))
 	var close := UI.button("Back", "secondary", 24)
 	close.pressed.connect(_codex_close)
 	body.add_child(close)
+	_layout_sheet.call_deferred()
 
 
 func _mode_row(title: String, sub: String, badge: String, cb: Callable, accent: Color, register: bool = true) -> Control:
@@ -655,7 +697,7 @@ func _mode_row(title: String, sub: String, badge: String, cb: Callable, accent: 
 	emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	emblem.add_theme_stylebox_override("panel", UI.fantasy_style("button_hover", 0, 0))
-	var glyphs := {"SETTINGS": "⚙", "ABOUT": "i", "RESUME": "▶", "QUICK": "✦", "XV": "XV", "RANKED": "★", "CAMPAIGN": "⚑", "PUZZLE": "✧", "LEARN": "i"}
+	var glyphs := {"SETTINGS": "⚙", "ABOUT": "i", "RESUME": "▶", "QUICK": "✦", "XV": "XV", "RANKED": "★", "CAMPAIGN": "⚑", "PUZZLE": "✧", "CIRULLA": "✧", "LEARN": "i"}
 	var emblem_label := UI.label(str(glyphs.get(badge, "✦")), 20, Color("a7ec80"), true)
 	emblem_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	emblem_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -685,8 +727,12 @@ func _mode_row(title: String, sub: String, badge: String, cb: Callable, accent: 
 	var apply_type := func():
 		t.add_theme_font_override("font", ThemeDB.fallback_font)
 		subtitle.add_theme_font_override("font", ThemeDB.fallback_font)
-		t.add_theme_font_size_override("font_size", int(clampf(size.y * 0.04, 30, 42)) if _title_landscape else int(clampf(size.x * 0.05, 26, 38)))
-		subtitle.add_theme_font_size_override("font_size", int(clampf(size.y * 0.028, 23, 30)) if _title_landscape else int(clampf(size.x * 0.033, 18, 26)))
+		if not register:
+			t.add_theme_font_size_override("font_size", int(clampf(p.size.x * 0.085, 18, 30)))
+			subtitle.add_theme_font_size_override("font_size", int(clampf(p.size.x * 0.06, 14, 20)))
+		else:
+			t.add_theme_font_size_override("font_size", int(clampf(size.y * 0.04, 30, 42)) if _title_landscape else int(clampf(size.x * 0.05, 26, 38)))
+			subtitle.add_theme_font_size_override("font_size", int(clampf(size.y * 0.028, 23, 30)) if _title_landscape else int(clampf(size.x * 0.033, 18, 26)))
 	p.resized.connect(apply_type)
 
 	var go := UI.button("", "ghost", 18)
@@ -999,8 +1045,10 @@ func _sheet(title: String) -> PanelContainer:
 	var l := UI.label(title, 28 if _title_landscape else 22, UI.GOLD)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(l)
-	var x := UI.button("✕", "ghost", 20)
-	x.custom_minimum_size = Vector2(44, 40)
+	var x := UI.button("X", "ghost", 32)
+	x.name = "SheetClose"
+	x.add_theme_font_override("font", ThemeDB.fallback_font)
+	x.custom_minimum_size = Vector2(64, 64)
 	x.pressed.connect(_codex_close)
 	head.add_child(x)
 
@@ -1030,43 +1078,89 @@ func _codex_close() -> void:
 
 func _open_codex() -> void:
 	var p := _sheet("CODEX")
+	p.set_meta("reading_sheet", true)
 	var v: VBoxContainer = p.get_meta("body")
-	v.add_child(UI.label("How Four Realms works", 26, UI.PARCHMENT, true))
-	v.add_child(_para("Four Realms is inspired by Scopa, a traditional Italian card game."))
+	v.add_child(UI.label("Cards & dealing", 26, UI.PARCHMENT, true))
 	v.add_child(_para(
-		"A 40-card deck, ranks 1–10 in four factions, replaces the suits: Forge (Coins), "
-		+ "Grove (Cups), Horde (Swords) and Crown (Batons). Each player is dealt 3 cards; "
-		+ "4 lie face up on the table."))
+		"Four Realms uses 40 cards: ranks 1–10 in Forge (Coins), Grove (Cups), Horde (Swords) and Crown (Batons). Deal 3 cards to "
+		+ "each player and 4 to the table. When hands are empty, deal 3 more each until the deck runs out."
+	))
 	v.add_child(_para(
-		"On your turn play one card. If its rank matches a table card you capture it. "
-		+ "If a set of table cards adds up to your rank, you may capture that set instead "
-		+ "— one card for a rank, or several whose sum equals it. Rank 10 can only take an exact 10."))
+		"Play one card on your turn. You must capture if it has a legal capture; choose among the options. Otherwise it stays on "
+		+ "the table. Clearing the table scores a sweep, except on the last play of the hand. The last player to capture collects "
+		+ "the remaining table cards."
+	))
+	v.add_child(UI.label("Duel · standard Scopa", 26, UI.PARCHMENT, true))
 	v.add_child(_para(
-		"Clear every card off the table with a capture to score a sweep. The final "
-		+ "capture of a hand does not score a sweep. The last player to capture collects "
-		+ "any remaining table cards at the end of the hand."))
-	v.add_child(UI.label("Scoring, live", 26, UI.PARCHMENT, true))
+		"Capture one card of the same rank, or two or more cards whose ranks add up to yours. A 5 can take a 5 or a 2 and 3. A 10 "
+		+ "can take only an exact 10. One hand; the higher score wins."
+	))
+	v.add_child(UI.label("Standard scoring", 26, UI.PARCHMENT, true))
 	for line in [
-		["Loot", "most captured cards"],
-		["Treasury", "most Forge cards"],
-		["Runestone", "whoever holds the 7 of Forge"],
-		["Banner", "best Banner total — 7=21, 6=18, Ace=16, faces=10 per faction"],
-		["Glory", "one point per sweep"],
+		["Loot", "1 point for the most captured cards"],
+		["Treasury", "1 point for the most Forge cards"],
+		["Runestone", "1 point for the 7 of Forge"],
+		["Banner", "1 point for the highest Banner total"],
+		["Glory", "1 point for each sweep"],
 	]:
 		v.add_child(_score_line(line[0], line[1]))
-	v.add_child(UI.label("Oaths & Favor", 26, UI.PARCHMENT, true))
-	v.add_child(_para("You gain 1 Favor whenever you make a sweep or capture any 7. Once per hand, you may spend 1 Favor to use your faction's Oath. Classic Mode turns Oaths off entirely."))
-	for f in range(4):
-		var info: Dictionary = T.FACTIONS[f]
-		v.add_child(_oath_line(f))
-	v.add_child(UI.label("Quests", 26, UI.PARCHMENT, true))
 	v.add_child(_para(
-		"Every duel shows two public quests. Complete a quest to earn its bonus Renown. "
-		+ "They exist to teach strong card-play habits: hoard the 7s, deny the Runestone, "
-		+ "keep the table clean."))
+		"Banner totals your best card in each faction: 7 = 21, 6 = 18, 1 = 16, 5 = 15, 4 = 14, 3 = 13, 2 = 12, and 8–10 = 10. A "
+		+ "missing faction contributes zero. Ties normally score nothing; Horde wins a Loot or Treasury tie against another "
+		+ "faction, and Crown wins a Banner tie."
+	))
+	v.add_child(UI.label("Ranked Duel", 26, UI.PARCHMENT, true))
+	v.add_child(_para(
+		"Standard captures and scoring. Play up to three hands, ending early when either player reaches 11 Renown. The higher "
+		+ "total wins; equal totals are a draw."
+	))
+	v.add_child(UI.label("Campaign", 26, UI.PARCHMENT, true))
+	v.add_child(_para("Each boss plays one hand with standard captures and scoring plus a special twist:"))
+	v.add_child(_score_line("Warden", "One table card is veiled from both players until the table thins to two cards."))
+	v.add_child(_score_line("Grasha", "Her sweeps are worth 2 points from turn six onward."))
+	v.add_child(_score_line("Thane", "His Forge cards count double when comparing Treasury."))
+	v.add_child(_score_line("Regent", "She wins a tied Banner."))
+	v.add_child(UI.label("Fifteen Duel", 26, UI.PARCHMENT, true))
+	v.add_child(_para(
+		"Your played card plus the captured table cards must total exactly 15. A 5 can capture a 10, or a 4 can capture a 7 and a "
+		+ "4. A matching card alone is not a capture; it may be part of a group totalling 15. One hand; otherwise use standard "
+		+ "scoring, Oaths and quests."
+	))
+	v.add_child(UI.label("Cirulla", 26, UI.PARCHMENT, true))
+	v.add_child(_para(
+		"Capture one matching card, a group summing to your card, or a group that makes 15 with your card. A 10 can take a sum of "
+		+ "cards. Choose any legal capture. An Ace can take the whole table if no Ace is there; otherwise take one Ace. A 15 "
+		+ "capture is also an option."
+	))
+	v.add_child(_para(
+		"If the opening table has two or more Aces, redeal. If its four cards total 15 or 30, the dealer captures them for 1 or 2 "
+		+ "points. The 7 of Grove is wild for this bonus and declarations only; once played or captured it is an ordinary 7."
+	))
+	v.add_child(_para(
+		"Every fresh three-card hand totalling 9 or less declares for 3 points; three equal ranks declare for 10. The wild 7 can "
+		+ "stand for any rank 1–10. The best declaration is automatic and the declared hand remains face-up as it is played."
+	))
+	v.add_child(_para(
+		"Score 1 each for most cards, most Forge cards, the 7 of Forge and best complete Banner, plus sweeps and declarations. "
+		+ "Tied categories score nothing; a Banner requires all four factions."
+	))
+	v.add_child(_para(
+		"Forge 1–2–3 scores 3 extra points, plus 1 for each consecutive 4, 5 and 6. Forge 8–9–10 scores 5. Capturing all ten "
+		+ "Forge cards wins immediately. Otherwise the higher score wins when someone reaches 51 at a hand's end; if tied at 51 or "
+		+ "more, play another hand. No Oaths, quests or faction bonuses."
+	))
+	v.add_child(UI.label("Oaths, Favor & quests", 26, UI.PARCHMENT, true))
+	v.add_child(_para(
+		"In Duel, Ranked, Campaign and Fifteen, gain 1 Favor for a sweep or a capture containing a 7. Spend 1 Favor for your "
+		+ "faction's Oath once per hand. Classic Mode turns Oaths off; faction scoring tie rules still apply. Complete the two "
+		+ "public quests for bonus Renown."
+	))
+	for f in range(4):
+		v.add_child(_oath_line(f))
 	var close := UI.button("Understood", "primary")
 	close.pressed.connect(_codex_close)
 	v.add_child(close)
+	_layout_sheet.call_deferred()
 
 
 func _para(t: String) -> Label:

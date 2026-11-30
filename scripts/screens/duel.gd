@@ -220,7 +220,10 @@ func _build_duel() -> void:
 
 	if config.has("resume") and config.resume.size() > 0:
 		duel.from_dict(config.resume)
-	duel.drain_events()
+	if config.has("resume"):
+		duel.drain_events()
+	else:
+		_handle_events()
 	_refresh_all()
 	if config.has("resume") and config.resume.size() > 0:
 		_resumed_boot()
@@ -563,7 +566,8 @@ func _refresh_bot_hand() -> void:
 		holder.custom_minimum_size = Vector2(0, ch + 6.0)
 	for i in range(n):
 		var cv := CardView.new()
-		cv.setup(-1, false, int(cw), int(ch))
+		var face_up: bool = duel.mode == T.Mode.CIRULLA and duel.cirulla_revealed[1]
+		cv.setup(int(duel.hands[1][i]) if face_up else -1, face_up, int(cw), int(ch))
 		cv.back_style = Profile.card_back
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -799,12 +803,15 @@ func _refresh_all() -> void:
 	else:
 		_top_name.text = "%s · %s" % [bot.people, bot.name]
 		_top_meta.text = bot.oath + " · " + T.MODE_INFO[duel.mode].name
+		if duel.mode == T.Mode.CIRULLA:
+			_top_meta.text = "Cirulla · no faction powers"
 		if duel.rule == C.RULE_QUINDICI:
 			_top_meta.text = bot.oath + " · Fifteen Duel"
 
+	_top_favor.visible = duel.mode != T.Mode.CIRULLA
 	UI.set_chip(_top_favor, "FAVOR %d" % duel.favor[1], Color("3a2f22") if duel.favor[1] > 0 else Color("2b2338"),
 		UI.GOLD if duel.favor[1] > 0 else UI.TEXT_DIM)
-	UI.set_chip(_top_scoopa, "SWEEPS %d" % duel.scopa_count[1], Color("2b2338"),
+	UI.set_chip(_top_scoopa, ("BONUSES %d" if duel.mode == T.Mode.CIRULLA else "SWEEPS %d") % duel.scopa_count[1], Color("2b2338"),
 		UI.GOLD if duel.scopa_count[1] > 0 else UI.TEXT_DIM)
 
 	_renown0.text = str(duel.renown[0])
@@ -821,9 +828,11 @@ func _refresh_all() -> void:
 		_goal_chip.visible = true
 		UI.set_chip(_goal_chip, "MOVES %d" % maxi(0, left), Color("3a2f22"), UI.GOLD)
 	else:
-		_goal_chip.visible = duel.mode == T.Mode.RANKED
+		_goal_chip.visible = duel.mode in [T.Mode.RANKED, T.Mode.CIRULLA]
 		if duel.mode == T.Mode.RANKED:
 			UI.set_chip(_goal_chip, "HAND %d/3" % (duel.hands_played + 1), Color("2b2338"), UI.GOLD)
+		elif duel.mode == T.Mode.CIRULLA:
+			UI.set_chip(_goal_chip, "FIRST TO 51", Color("2b2338"), UI.GOLD)
 
 	var prim0: int = duel.primiera_total(duel.captured[0])
 	var prim1: int = duel.primiera_total(duel.captured[1])
@@ -997,7 +1006,7 @@ func _refresh_quests() -> void:
 		c.get_parent().remove_child(c)
 		c.queue_free()
 	if duel.quests.is_empty():
-		_quest_list.add_child(UI.label("Classic rules · no quests in puzzles", 15, UI.TEXT_DIM, false, true))
+		_quest_list.add_child(UI.label("Cirulla · no quests or faction bonuses" if duel.mode == T.Mode.CIRULLA else "Classic rules · no quests in puzzles", 15, UI.TEXT_DIM, false, true))
 		return
 	for i in range(duel.quests.size()):
 		var q: Dictionary = duel.quests[i]
@@ -1033,7 +1042,7 @@ func _refresh_actions() -> void:
 	var can_oath: bool = mine and duel.can_use_oath(0)
 	var info: Dictionary = T.FACTIONS[duel.player_faction]
 	if not duel.oaths_enabled:
-		_btn_oath.text = "Oaths off · Classic"
+		_btn_oath.text = "Oaths off · Cirulla" if duel.mode == T.Mode.CIRULLA else "Oaths off · Classic"
 		_btn_oath.disabled = true
 	elif duel.oath_used[0]:
 		_btn_oath.text = "%s · spent" % info.oath
@@ -1387,6 +1396,10 @@ func _handle_events() -> void:
 					_toast("%s uses %s" % [T.FACTIONS[duel.bot_faction].people, ev.get("oath", "Oath")], "")
 				else:
 					Sfx.play("oath", -12.0)
+			"cirulla_declaration":
+				_toast("Cirulla declaration", "%s reveals their hand: +%d points." % ["You" if ev.who == 0 else "Opponent", ev.points])
+			"cirulla_table_bonus":
+				_toast("Dealer's table bonus", "%s captures the opening table: +%d points." % ["You" if ev.who == 0 else "Opponent", ev.points])
 			"quest":
 				var q := T.quest_by_key(ev.quest)
 				Sfx.play("favor", -8.0)
@@ -1427,7 +1440,7 @@ func _scopa_celebration(who: int, glory: int) -> void:
 	t.tween_property(big, "scale", Vector2(1.0, 1.0), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.chain().tween_property(big, "modulate:a", 0.0, 0.4).set_delay(0.75)
 	t.chain().tween_callback(big.queue_free)
-	var sub := "+%d Glory · +1 Favor" % glory
+	var sub := "+%d point" % glory if duel.mode == T.Mode.CIRULLA else "+%d Glory · +1 Favor" % glory
 	FX.float_text(self, center + Vector2(0, 30), sub, UI.PARCHMENT, 22)
 	if who == 1:
 		_toast("%s sweeps the table!" % T.FACTIONS[duel.bot_faction].people, "+%d Glory" % glory)
@@ -1607,6 +1620,20 @@ func _show_rules(paused: bool = false) -> void:
 	var panel := _oath_sheet("RULES & SCORING", "")
 	var body: VBoxContainer = panel.get_meta("body")
 	var capture_line := "Play a card whose rank matches a table card, or whose rank equals the sum of several table cards. A 10 can only take a 10."
+	if duel.mode == T.Mode.CIRULLA:
+		for line in [
+			"Match a card, capture a group summing to your card, or capture a group that totals 15 with your card. Choose any legal capture.",
+			"An Ace sweeps the table unless an Ace is there; then capture an Ace or make 15. The last play cannot score a sweep.",
+			"On each new deal, three cards totalling 9 or less score 3; three equal ranks score 10 instead. The 7 of Grove is wild only for these bonuses and the opening table bonus.",
+			"The dealer captures an opening table totalling 15 or 30, scoring 1 or 2 points. Redeal if two Aces appear.",
+			"Most cards, most Forge, the 7 of Forge and best complete Banner each score 1. Sweeps and declarations score their points.",
+			"Forge A-2-3 score 3, plus one per consecutive 4, 5 and 6. Forge 8-9-10 score 5. Capture all ten Forge cards for an immediate win.",
+			"First to 51 wins after a hand; if tied at 51 or more, play another hand. Oaths, quests and faction bonuses are disabled."
+		]:
+			var detail := UI.label(line, 16, UI.TEXT, false, true)
+			detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			body.add_child(detail)
+		return
 	if duel.rule == C.RULE_QUINDICI:
 		capture_line = "Fifteen Duel: your card plus the cards you take must total exactly 15, and a card can never take another card of the same value. A 10 can only be taken by a 5."
 	for line in [
@@ -1854,6 +1881,8 @@ func _show_hand_summary() -> void:
 			explanation += " " + ("You lead." if winner == 0 else ("Opponent leads." if winner == 1 else "The match is tied."))
 		if duel.mode == T.Mode.RANKED:
 			explanation += " Hand %d of 3." % duel.hands_played
+		elif duel.mode == T.Mode.CIRULLA:
+			explanation = "Cirulla · first to 51; tied at 51 or above plays another hand. Ten Forge cards wins immediately."
 		var meaning := UI.label(explanation, 24 if _landscape else 20, UI.TEXT_DIM, false, true)
 		meaning.add_theme_font_override("font", ThemeDB.fallback_font)
 		body.add_child(meaning)
@@ -1898,7 +1927,7 @@ func _show_hand_summary() -> void:
 		nxt.pressed.connect(func():
 			_close_overlay()
 			duel.next_hand()
-			duel.drain_events()
+			_handle_events()
 			_busy = false
 			_save_state()
 			_hinted_once = false
@@ -1927,9 +1956,7 @@ func _record_match(puzzle_result: int = -1) -> void:
 		duel.campaign.get("id", ""), puzzle_result)
 	if _match_recorded:
 		Profile.clear_duel()
-		# Only for a newly recorded result: record_match() returns false for a
-		# replayed match id, so resuming a saved duel cannot re-award this.
-		# Puzzles are excluded — they score against a fixed deal, not an opponent.
+		# Award only a newly recorded opponent win, never a puzzle result.
 		GameCenter.award_if(won and puzzle_result < 0, GameCenter.FIRST_WIN)
 
 
@@ -2021,7 +2048,7 @@ func _boot_sequence() -> void:
 		return
 	await get_tree().create_timer(0.15, false).timeout
 	Sfx.play("deal", -12.0)
-	_toast("The table is set", "Deal 3 each. Play a card: match a rank or a sum.")
+	_toast("The table is set", "Cirulla: match, sum to your card, or make 15." if duel.mode == T.Mode.CIRULLA else "Deal 3 each. Play a card: match a rank or a sum.")
 	await get_tree().create_timer(0.55, false).timeout
 	_busy = false
 	_refresh_all()
