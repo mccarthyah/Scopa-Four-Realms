@@ -303,6 +303,24 @@ class ResolveStepTest(unittest.TestCase):
         self.assertEqual(secrets_used - allowed, set(),
                          'these secret names are read but not declared as supported')
 
+    def test_the_quick_check_workflow_uses_the_same_resolver(self):
+        """A second place that reads these secrets is a second place that can
+        get the names wrong. It must go through signing_env.sh, and it must sit
+        in the environment or the environment-scoped secrets are invisible."""
+        other = ROOT / '.github' / 'workflows' / 'check-asc-key.yml'
+        text = other.read_text()
+        self.assertIn('signing_env_resolve', text)
+        self.assertIn('environment: testflight', text)
+        step = workflow_step(other, 'Resolve the App Store Connect secrets')
+        self.assertIn('signing_env.sh', step['run'])
+        # A raw secrets.* read outside the declared spellings would reintroduce
+        # the empty-string failure in a place nobody looks.
+        for line in text.splitlines():
+            if 'secrets.' in line:
+                token = line.split('secrets.')[1].split('}')[0].strip()
+                self.assertIn(token, ('ASC_KEY_ID', 'ASC_ISSUER_ID',
+                                      'ASC_PRIVATE_KEY_BASE64', 'ASC_KEY_BASE64'))
+
     def test_every_declared_spelling_is_used_somewhere(self):
         text = WORKFLOW.read_text()
         for name in ('IOS_DISTRIBUTION_CERTIFICATE_BASE64', 'IOS_CERTIFICATE_PASSWORD',
