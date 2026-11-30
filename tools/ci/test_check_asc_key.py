@@ -77,6 +77,15 @@ class ShapeTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('cannot be parsed', result.stderr)
 
+    def test_prints_a_masked_issuer_so_a_wrong_paste_is_visible(self):
+        """The log is public; the masked form proves the secret holds the right
+        issuer without publishing it."""
+        result = self.run_tool(self.key)  # reaches the network, which is fine:
+        output = result.stdout + result.stderr   # the identity line precedes it
+        self.assertIn(f'Using key {KEY_ID} and issuer {ISSUER[:8]}-', output)
+        self.assertIn(f'-{ISSUER[-4:]}', output)
+        self.assertNotIn(ISSUER, output)
+
     def test_usage_without_arguments(self):
         result = subprocess.run([sys.executable, str(SCRIPT)],
                                 text=True, capture_output=True)

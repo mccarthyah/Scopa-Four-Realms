@@ -96,6 +96,14 @@ def check_shape(key_id, issuer_id):
             'Issuer ID produces the same 401 as a wrong one.')
 
 
+def mask(value):
+    """First 8 and last 4 characters: enough to spot a wrong paste, not enough
+    to be worth anything."""
+    if len(value) <= 14:
+        return value
+    return value[:8] + '-' + '\u2026' + '-' + value[-4:]
+
+
 def main():
     if len(sys.argv) != 4:
         raise SystemExit('usage: check_asc_key.py <AuthKey.p8> <KEY_ID> <ISSUER_ID>')
@@ -116,8 +124,12 @@ def main():
                          'Apple accepts.')
 
     check_shape(key_id, issuer_id)
+    # The Issuer ID is not secret material but this log is published, so show
+    # enough to compare against the portal and no more. A wrong issuer is
+    # indistinguishable from a wrong key in Apple's 401.
+    print(f'Using key {key_id} and issuer {mask(issuer_id)}.')
     token = build_token(key_path, key_id, issuer_id)
-    print(f'Built a {len(token)}-character ES256 token for key {key_id}.')
+    print(f'Built a {len(token)}-character ES256 token.')
 
     request = urllib.request.Request(API, headers={'Authorization': f'Bearer {token}'})
     try:
