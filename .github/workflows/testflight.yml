@@ -263,6 +263,14 @@ jobs:
           umask 077
           mkdir -p "$RUNNER_TEMP/private_keys"
           printf '%s' "$ASC_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          # altool reports every credential fault as the same 401 "Authentication
+          # credentials are missing or invalid", after the archive is built and
+          # the run is nearly over. Ask Apple first, once, and name the cause:
+          # a key that is not P-256, an Issuer ID that is not a UUID, or a key
+          # and .p8 from different generations.
+          python3 tools/ci/check_asc_key.py \
+            "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            "$ASC_KEY_ID" "$ASC_ISSUER_ID"
           export API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/private_keys"
           ipa=$(find "$RUNNER_TEMP/ipa" -maxdepth 1 -name '*.ipa' -print -quit)
           xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
