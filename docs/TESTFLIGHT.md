@@ -83,12 +83,12 @@ on valid credentials and Apple processing.
 ## Run the workflow
 
 1. Open **Actions → iOS TestFlight → Run workflow** and choose the branch.
-2. Choose **cloud** signing. Optionally enter a positive integer build number
-   greater than previous builds for that marketing version. The default is
-   `run_number × 100 + run_attempt`, unique within this workflow but potentially
-   lower than or colliding with builds made elsewhere.
-3. Leave **Upload** off for an export-only test (just proving the project builds
-   and signs), or turn it on to upload to App Store Connect / TestFlight. There is
+2. **Manual** signing is selected by default. Leave the build number blank to
+   use `run_number × 100 + run_attempt`, or enter a positive integer greater than
+   previous builds for that marketing version. The automatic number is unique
+   within this workflow but may collide with builds made elsewhere.
+3. **Upload** is on by default; turn it off for an export-only test (just proving
+   the project builds and signs). There is
    no option to keep the IPA: the run either uploads to Apple or discards the
    build. This is deliberate — the repository is public, so any Actions artifact
    would be broadly downloadable, and a signed IPA does not belong on a public
@@ -120,6 +120,33 @@ Apple Developer portal; no Mac is required for that preparation. Never commit
 or share the certificate, private key, or password. Use an explicit App ID and
 a distribution profile containing the matching certificate.
 
+### Other names for the same secrets
+
+A GitHub secret answers only to its own name. A value filed as
+`IOS_CERTIFICATE_PASSWORD` is invisible to a workflow that reads
+`IOS_DISTRIBUTION_P12_PASSWORD`: the secret looks configured, reads as empty, and
+the run fails naming the spelling that does not exist. So that this cannot happen
+silently, the workflow accepts every common spelling and the **Resolve signing and
+upload secrets** step prints which name each value came from:
+
+| Value | Accepted secret names |
+| --- | --- |
+| `.p12` | `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_BASE64` |
+| `.p12` password | `IOS_DISTRIBUTION_P12_PASSWORD`, `IOS_CERTIFICATE_PASSWORD` |
+| Profile | `IOS_APP_STORE_PROFILE_BASE64`, `IOS_PROVISIONING_PROFILE_BASE64` |
+| API key `.p8` | `ASC_PRIVATE_KEY_BASE64`, `ASC_KEY_BASE64` |
+
+When several are set, the first name in each row wins. To add a spelling, add one
+line to `tools/ci/signing_env.sh` and one to the workflow's `env:` block;
+`tools/ci/test_signing_env.py` covers the rest.
+
+That step also repairs the paste damage that has broken earlier runs, and says so
+when it does: a trailing newline or a byte-order mark on a base64 value, base64
+wrapped across lines by macOS `base64`, and spaces around an API key ID. A value
+that is present but not valid base64 — a PEM pasted instead of base64 of the PEM,
+which produced a 0-byte `.p8` and Xcode's `keyPathInvalid` exit 78 — is rejected
+there, by the secret's name, before the twenty-minute build.
+
 ## Replacing the provisioning profile (after enabling Game Center)
 
 A provisioning profile is a signed snapshot of an App ID's capabilities. It does
@@ -146,6 +173,18 @@ On <https://developer.apple.com/account> → **Certificates, Identifiers & Profi
 4. **Certificate:** an **Apple Distribution** certificate. It must be the same one
    whose `.p12` is in `IOS_DISTRIBUTION_P12_BASE64`, or signing fails with
    *"does not match any certificates"*.
+
+   **The name cannot tell you whether you picked the right one.** Every Apple
+   Distribution certificate issued for a team is called
+   `Apple Distribution: <your name> (<TEAMID>)`, so two valid certificates for the
+   same team are indistinguishable on screen and indistinguishable in Xcode's
+   error message. The workflow compares the certificate's fingerprint against
+   the profile's `DeveloperCertificates` in *Install signing certificate and
+   validate provisioning profile*, so a mismatch fails there and names the two
+   ways out. To check by hand on Windows, the portal writes the certificate ID
+   into the profile's Name, e.g. `FourRealms AppStore (ABC123DEFG)`, and
+   **Certificates, Identifiers & Profiles → Certificates** lists that same ID
+   next to the certificate whose `.p12` you exported.
 5. Name it something you will recognise later, e.g.
    `FourRealms AppStore GC 2026-11`, and download the `.mobileprovision`.
 
@@ -177,14 +216,50 @@ uploading a profile that would fail is pointless: the preflight rejects it by na
 
 ### 3. Replace the secret
 
+Put the value on the clipboard as base64 of the file's **bytes**. On Windows,
+write the file path out in full — a placeholder in a copy-pasted command is how
+`ReadAllBytes` ends up reporting "Illegal characters in path":
+
+```powershell
+# Windows. ReadAllBytes returns bytes; do NOT use Out-File or > to save base64,
+# because PowerShell 5 writes UTF-16LE and PowerShell 7 writes a UTF-8 BOM, and
+# both encode to base64 that decodes to something which is not your file.
+$ErrorActionPreference = 'Stop'
+$f = 'C:\path\to\your\Four_Realms.mobileprovision'
+if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "No such file: $f" }
+$b = [IO.File]::ReadAllBytes($f)
+if ($b.Length -lt 1000) { throw "$f is only $($b.Length) bytes; a profile is tens of KB" }
+$s = [Convert]::ToBase64String($b)
+Set-Clipboard $s
+$s.Length          # multiple of 4
+```
+
+**Prove the file exists before using it.** A PowerShell cmdlet that fails leaves
+its output variable `$null`, and a check written against that variable then
+fires and blames the wrong thing: a mistyped `.p12` path once produced
+`Wrong certificate:` with no subject, because `Get-PfxCertificate` had returned
+nothing at all. `$ErrorActionPreference = 'Stop'` plus a `Test-Path` first means
+the message you get is about the file, which is where the mistake is.
+
+File names are yours to choose. `VeloceDigital_Distribution.p12` and
+`AstralBoom_Distribution.p12` holding the same bytes produce byte-identical
+base64, and a `.p12`'s name is never read by Apple — only the certificate inside
+it matters, and the workflow checks that certificate's fingerprint against the
+profile.
+
 ```sh
-base64 -w0 FourRealms.mobileprovision > profile.b64     # macOS: base64 -i ... | tr -d '\n'
+# macOS / Linux
+base64 -w0 FourRealms.mobileprovision | pbcopy   # macOS: base64 -i ... | tr -d '\n'
 ```
 
 GitHub → the repository → **Settings → Secrets and variables → Actions** →
 `IOS_APP_STORE_PROFILE_BASE64` → **Update** → paste the whole single-line base64 →
 save. Never commit the file; `.gitignore` does not protect you from a mistake here,
 so do not put it in the working tree at all.
+
+If the value ends up under a different name, it still works — see
+*Other names for the same secrets* above. The **Resolve signing and upload
+secrets** step in the run log names the secret it read.
 
 Only this one secret changes. The `.p12` and its password stay as they are **as
 long as the certificate did not change**. If you had to create a new distribution

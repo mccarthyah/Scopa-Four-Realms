@@ -1,0 +1,71 @@
+name: Check App Store Connect key
+
+# Answers one question in about thirty seconds: does Apple accept the App Store
+# Connect credentials this repository holds? It builds nothing, signs nothing and
+# uploads nothing - it decrypts the .p8, builds the token Apple specifies, asks
+# Apple once, and reports the answer.
+#
+# It exists because the same check inside "iOS TestFlight" only runs after a
+# four-minute archive, at the upload step. When a 401 is the only thing failing,
+# waiting four minutes per attempt to learn one word is the wrong trade.
+#
+# Run it from Actions -> Check App Store Connect key -> Run workflow.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The signing secrets live in this environment; without declaring it, the
+    # environment-scoped ones are invisible and every value reads as empty.
+    environment: testflight
+    env:
+      SECRET_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      SECRET_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      SECRET_ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+      SECRET_ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve the App Store Connect secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          . tools/ci/signing_env.sh
+          signing_env_resolve ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64 || {
+            echo 'A secret is set but its value is malformed; see above.' >&2
+            exit 1
+          }
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_BASE64; do
+            if [ -z "$(eval "printf '%s' \"\${$name}\"")" ]; then
+              echo 'This check needs a secret that is not set:' >&2
+              signing_env_missing "$name" >&2
+              exit 1
+            fi
+          done
+          # Only these three leave this step; the .p8 goes to a 0700 directory.
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          chmod 700 "$RUNNER_TEMP/private_keys"
+          printf '%s' "$ASC_KEY_BASE64" | base64 --decode \
+            > "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8" >> "$GITHUB_ENV"
+          echo "ASC_KEY_ID=$ASC_KEY_ID" >> "$GITHUB_ENV"
+          echo "ASC_ISSUER_ID=$ASC_ISSUER_ID" >> "$GITHUB_ENV"
+      - name: Ask Apple
+        shell: bash
+        # ASC_KEY_ID and ASC_ISSUER_ID are echoed as environment lines by the
+        # previous step. GitHub masks any value that came from a secret, so the
+        # log shows *** rather than the IDs; the masked issuer the script prints
+        # is what to compare against the portal.
+        run: |
+          set -uo pipefail
+          python3 tools/ci/check_asc_key.py "$ASC_KEY_PATH" "$ASC_KEY_ID" "$ASC_ISSUER_ID"
+      - name: Remove the key
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/private_keys"

@@ -38,6 +38,29 @@ env:
   GODOT_SHA256: "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4"
 
 jobs:
+  ci-scripts:
+    name: CI script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # These run on every push and need no Apple account, no secrets and no
+      # network. They guard the parts of the release pipeline that have failed
+      # silently before: a secret filed under an unsupported name, a PEM pasted
+      # where base64 belongs, and a profile that predates the Game Center
+      # entitlement. Each of those produced an error message naming something
+      # other than the actual cause.
+      - name: Signing and export preflight tests
+        run: |
+          set -euo pipefail
+          for test in tools/ci/test_*.py; do
+            echo "=== $test"
+            python3 "$test"
+          done
+
   lint:
     name: GDScript parse + lint
     runs-on: ubuntu-latest
