@@ -434,7 +434,7 @@ func _test_settings_dialog() -> void:
 				if panel != null:
 					for n in _walk_controls(panel):
 						if n is Button and n.has_meta("setting_key"): reopened[n.get_meta("setting_key")] = n.button_pressed
-						if n is Button and n.text == "✕": close = n
+						if n is Button and n.name == "SheetClose": close = n
 						if n is Button and n.has_meta("card_back") and n.get_meta("card_back") == 2: reopened["back"] = n.button_pressed
 						if n is Button and n.has_meta("board_theme") and n.get_meta("board_theme") == 3: reopened["board"] = n.button_pressed
 				if reopened.get("classic_mode", false) \
@@ -1013,6 +1013,25 @@ func _test_landscape_title() -> void:
 			good = false
 		title._codex_close()
 		for i in range(4): await get_tree().process_frame
+	host.size = Vector2(1706, 960)
+	for open_reading in [title._open_about, title._open_codex]:
+		open_reading.call()
+		for i in range(8): await get_tree().process_frame
+		var reading: Control = title._sheet_panel
+		var close: Button = reading.find_child("SheetClose", true, false)
+		var body: VBoxContainer = reading.get_meta("body")
+		var label: Label = body.get_child(0) as Label
+		if reading.size.x < 1200 or close == null or close.size.x < 64 or close.size.y < 64 or label == null:
+			good = false
+		elif label.get_theme_font_size("font_size") <= int(label.get_meta("reading_font_size")):
+			good = false
+		host.size = Vector2(540, 960)
+		for i in range(8): await get_tree().process_frame
+		if label.get_theme_font_size("font_size") != int(label.get_meta("reading_font_size")):
+			good = false
+		title._codex_close()
+		host.size = Vector2(1706, 960)
+		for i in range(4): await get_tree().process_frame
 	title.faction = T.HORDE
 	title._open_new_game()
 	for i in range(8): await get_tree().process_frame
@@ -1029,7 +1048,6 @@ func _test_landscape_title() -> void:
 	host.queue_free()
 	Profile.seen_intro = old_seen
 	await get_tree().process_frame
-
 
 func _test_settings_layout() -> void:
 	var old_seen: bool = Profile.seen_intro
@@ -1211,7 +1229,6 @@ func _touch_menu_row(row: Control) -> void:
 	release.position = row.get_global_rect().get_center()
 	release.pressed = false
 	get_viewport().push_input(release, true)
-
 
 func _send_mouse_click(pos: Vector2) -> void:
 	_send_mouse_button(pos, MOUSE_BUTTON_LEFT)
@@ -2699,7 +2716,6 @@ func _test_save_resume() -> void:
 		else:
 			ok("restored duel continues cleanly")
 
-
 func _test_puzzle_limits_and_legacy_saves() -> void:
 	# The Runestone challenge allows two moves, despite having three hand cards.
 	var pz: Dictionary = T.PUZZLES[1]
@@ -2749,7 +2765,6 @@ func _test_puzzle_limits_and_legacy_saves() -> void:
 	else:
 		ok("random generator state survives save/resume")
 
-
 func _test_capture_choice() -> void:
 	var screen = DuelScreen.new()
 	screen.config = {"mode": T.Mode.QUICK}
@@ -2787,7 +2802,6 @@ func _test_capture_choice() -> void:
 	screen.queue_free()
 	Profile.clear_duel()
 
-
 func _test_hand_dimming() -> void:
 	var card = CardViewScript.new()
 	card._fig = 1.0
@@ -2799,7 +2813,6 @@ func _test_hand_dimming() -> void:
 	else:
 		fail("hand card opacity remained stale after changing turns")
 	card.free()
-
 
 func _test_game_settings() -> void:
 	var window := get_window()
@@ -2891,7 +2904,6 @@ func _test_game_settings() -> void:
 	else:
 		fail("in-game Settings failed its pause, sizing, preference or resume checks")
 
-
 func _test_result_labels() -> void:
 	for sample in [[[8, 3], "YOU WIN!"], [[2, 7], "OPPONENT WINS"], [[4, 4], "MATCH DRAW"]]:
 		var screen = DuelScreen.new()
@@ -2914,7 +2926,6 @@ func _test_result_labels() -> void:
 		screen.queue_free()
 		await get_tree().process_frame
 	ok("result screens label wins, losses, draws and both player scores")
-
 
 func _test_completed_hand_resume() -> void:
 	var original = DuelScript.new({"mode": T.Mode.RANKED, "seed": 414, "player_faction": T.GROVE,
@@ -2943,7 +2954,6 @@ func _test_completed_hand_resume() -> void:
 		fail("save validation accepted an invalid card ID")
 	else:
 		ok("save validation rejects an invalid card ID")
-
 
 func _test_veiled_capture() -> void:
 	var duel = DuelScript.new({"mode": T.Mode.CAMPAIGN, "campaign": T.CAMPAIGNS[0]})
@@ -3010,7 +3020,6 @@ func _test_veil_never_returns() -> void:
 		for leak in leaks.slice(0, 3):
 			print("      ", leak)
 		fail("the Warden's veil returned after lifting, or was never set (%d of %d deals had a veil)" % [veiled_seen, hands_checked])
-
 
 func _test_profile_io() -> void:
 	# integers must survive a JSON round-trip as integers (card ids are ints)
@@ -3106,7 +3115,6 @@ func _test_profile_io() -> void:
 	else:
 		fail("duel_wins default is not 0 for older saves")
 
-
 func _test_ai_speed() -> void:
 	var d = DuelScript.new({"mode": T.Mode.QUICK, "seed": 5})
 	var t0 := Time.get_ticks_usec()
@@ -3118,7 +3126,6 @@ func _test_ai_speed() -> void:
 		fail("AI move choice too slow: %.0f us" % us)
 	else:
 		ok("AI move choice %.0f us (hint + bot turn cost)" % us)
-
 
 func _quest_exists(k: String) -> bool:
 	for q in T.QUESTS:
@@ -3188,7 +3195,6 @@ func _audit_screens() -> void:
 	await get_tree().create_timer(0.8).timeout
 	_report_tree(main.current, "PUZZLE")
 	await _test_ui_paths()
-
 
 func _test_ui_paths() -> void:
 	# every faction's Oath sheet must build and close without error
@@ -3409,13 +3415,11 @@ func _check_modals_on_screen() -> void:
 			ok("guide sheet still sized after rebuilding the title screen (%.0f px tall)" % r2.size.y)
 	t2._codex_close()
 
-
 func _scroll_extent(node: Node) -> int:
 	var sc := _find_scroll(node)
 	if sc == null:
 		return 0
 	return sc.get_child(0).size.y
-
 
 func _find_scroll(node: Node) -> ScrollContainer:
 	if node is ScrollContainer:
@@ -3445,7 +3449,6 @@ func _check_drawn_cards(node: Node, label: String) -> void:
 		for c in n.get_children():
 			stack.append(c)
 
-
 func _all_labels(node: Node) -> Array:
 	var out: Array = []
 	if node is Label:
@@ -3453,7 +3456,6 @@ func _all_labels(node: Node) -> Array:
 	for c in node.get_children():
 		out.append_array(_all_labels(c))
 	return out
-
 
 func _report_tree(node: Node, label: String, depth: int = 0) -> void:
 	if node == null:

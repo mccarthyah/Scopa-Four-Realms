@@ -129,11 +129,20 @@ func _build() -> void:
 	_build_modes()
 
 	# A fixed, safe-area-aligned control stays reachable even when the title scrolls.
-	_settings_button = UI.button("⚙", "ghost", 38)
+	_settings_button = UI.button("", "ghost", 38)
 	_settings_button.name = "SettingsButton"
 	_settings_button.tooltip_text = "Settings"
 	_settings_button.custom_minimum_size = Vector2(72, 72)
 	_settings_button.z_index = 5
+	# Draw the gear instead of relying on a Unicode glyph absent from iOS fonts.
+	_settings_button.draw.connect(func():
+		var center := _settings_button.size * 0.5
+		var color := UI.GOLD
+		for i in range(8):
+			var direction := Vector2.RIGHT.rotated(TAU * i / 8.0)
+			_settings_button.draw_line(center + direction * 13.0, center + direction * 21.0, color, 6.0, true)
+		_settings_button.draw_arc(center, 13.0, 0.0, TAU, 48, color, 5.0, true)
+		_settings_button.draw_arc(center, 5.0, 0.0, TAU, 32, color, 3.0, true))
 	_settings_button.pressed.connect(_open_settings)
 	add_child(_settings_button)
 	_settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -410,11 +419,21 @@ func _layout_sheet() -> void:
 		return
 	_sheet_panel.anchor_left = 0.5
 	_sheet_panel.anchor_right = 0.5
-	var settings := _sheet_panel.has_meta("settings")
-	var maximum := 1280.0 if settings and _title_landscape else 820.0
+	var reading := _sheet_panel.has_meta("reading_sheet")
+	var maximum := 1280.0 if reading and _title_landscape else 820.0
 	var width := minf(size.x * 0.92, maximum)
 	_sheet_panel.offset_left = -width * 0.5
 	_sheet_panel.offset_right = width * 0.5
+	if reading:
+		var controls: Array[Node] = [_sheet_panel]
+		while not controls.is_empty():
+			var control := controls.pop_back() as Node
+			controls.append_array(control.get_children())
+			if control is Label:
+				if not control.has_meta("reading_font_size"):
+					control.set_meta("reading_font_size", control.get_theme_font_size("font_size"))
+				var base: int = control.get_meta("reading_font_size")
+				control.add_theme_font_size_override("font_size", int(round(base * (1.35 if _title_landscape else 1.0))))
 	if _sheet_panel.has_meta("navigation_body"):
 		var layout: GridContainer = _sheet_panel.get_meta("navigation_layout")
 		var factions: GridContainer = _sheet_panel.get_meta("navigation_factions")
@@ -644,12 +663,14 @@ func _open_new_game() -> void:
 
 func _open_about() -> void:
 	var sheet := _sheet("ABOUT FOUR REALMS")
+	sheet.set_meta("reading_sheet", true)
 	var body: VBoxContainer = sheet.get_meta("body")
 	body.add_child(_para("Four Realms is a fantasy card game inspired by Scopa. Choose Forge, Grove, Horde or Crown and play with faction Oaths, public quests and quick duels."))
 	body.add_child(_para("Version 1.0"))
 	var close := UI.button("Back", "secondary", 24)
 	close.pressed.connect(_codex_close)
 	body.add_child(close)
+	_layout_sheet.call_deferred()
 
 
 func _mode_row(title: String, sub: String, badge: String, cb: Callable, accent: Color, register: bool = true) -> Control:
@@ -1024,8 +1045,10 @@ func _sheet(title: String) -> PanelContainer:
 	var l := UI.label(title, 28 if _title_landscape else 22, UI.GOLD)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(l)
-	var x := UI.button("✕", "ghost", 20)
-	x.custom_minimum_size = Vector2(44, 40)
+	var x := UI.button("X", "ghost", 32)
+	x.name = "SheetClose"
+	x.add_theme_font_override("font", ThemeDB.fallback_font)
+	x.custom_minimum_size = Vector2(64, 64)
 	x.pressed.connect(_codex_close)
 	head.add_child(x)
 
@@ -1055,6 +1078,7 @@ func _codex_close() -> void:
 
 func _open_codex() -> void:
 	var p := _sheet("CODEX")
+	p.set_meta("reading_sheet", true)
 	var v: VBoxContainer = p.get_meta("body")
 	v.add_child(UI.label("Cards & dealing", 26, UI.PARCHMENT, true))
 	v.add_child(_para(
@@ -1136,6 +1160,7 @@ func _open_codex() -> void:
 	var close := UI.button("Understood", "primary")
 	close.pressed.connect(_codex_close)
 	v.add_child(close)
+	_layout_sheet.call_deferred()
 
 
 func _para(t: String) -> Label:
