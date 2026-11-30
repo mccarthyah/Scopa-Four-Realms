@@ -57,10 +57,8 @@ func smoke_test(m: Control) -> void:
 	print("=== SMOKE TEST OK — every screen built and drew ===")
 	get_tree().quit()
 
-
 func _wait_smoke(t: float) -> void:
 	await get_tree().create_timer(t).timeout
-
 
 func _smoke_report(label: String) -> void:
 	var cur: Control = main.current
@@ -81,7 +79,6 @@ func _smoke_report(label: String) -> void:
 		for c in n.get_children():
 			stack.append(c)
 	print("      nodes=", stack.size(), " (no script errors above = healthy)")
-
 
 func run(m: Control) -> void:
 	main = m
@@ -197,7 +194,6 @@ func _test_animation_settings() -> void:
 	off.queue_free()
 	on.queue_free()
 	await get_tree().process_frame
-
 
 func _tap_first_card(screen) -> bool:
 	var hand: Array = screen.duel.hands[0]
@@ -681,7 +677,6 @@ func _gc_bundle_id() -> String:
 		return ""
 	return str(preset.get_value("preset.2.options", "application/bundle_identifier", ""))
 
-
 func _gc_bundle_prefix() -> String:
 	var id := _gc_bundle_id()
 	return id + "." if id != "" else ""
@@ -991,8 +986,33 @@ func _test_landscape_title() -> void:
 		var title_bounds: Rect2 = title.get_global_rect()
 		if gear == null or not title_bounds.encloses(gear.get_global_rect()) or gear.size.x < 44 or gear.size.y < 44:
 			good = false
-		elif absf(gear.get_global_rect().end.x - (title_bounds.end.x - title._title_margin.get_theme_constant("margin_right"))) > 1.0:
+		elif title._title_landscape and absf(gear.get_global_rect().position.x - (title_bounds.position.x + title._title_margin.get_theme_constant("margin_left"))) > 1.0:
 			good = false
+		elif not title._title_landscape and absf(gear.get_global_rect().end.x - (title_bounds.end.x - title._title_margin.get_theme_constant("margin_right"))) > 1.0:
+			good = false
+	for dims in [Vector2(1706, 960), Vector2(1280, 720), Vector2(540, 960), Vector2(720, 960)]:
+		host.size = dims
+		for i in range(8): await get_tree().process_frame
+		title._open_new_game()
+		for i in range(12): await get_tree().process_frame
+		var scroll: ScrollContainer = title._sheet_panel.get_meta("body").get_parent()
+		if scroll.get_v_scroll_bar().max_value > scroll.get_v_scroll_bar().page + 1:
+			good = false
+		var faction_column: Control = title._sheet_panel.find_child("FactionColumn", true, false)
+		if faction_column == null or not faction_column.is_ancestor_of(title._faction_power_text):
+			good = false
+		title._codex_close()
+		for i in range(4): await get_tree().process_frame
+		title._open_settings()
+		for i in range(12): await get_tree().process_frame
+		scroll = title._sheet_panel.get_meta("body").get_parent()
+		if dims.x >= 720 and scroll.get_v_scroll_bar().max_value > scroll.get_v_scroll_bar().page + 1:
+			good = false
+		var settings_grid: GridContainer = title._sheet_panel.get_meta("settings_grid")
+		if settings_grid.get_child_count() != 2:
+			good = false
+		title._codex_close()
+		for i in range(4): await get_tree().process_frame
 	title.faction = T.HORDE
 	title._open_new_game()
 	for i in range(8): await get_tree().process_frame
@@ -1009,7 +1029,6 @@ func _test_landscape_title() -> void:
 	host.queue_free()
 	Profile.seen_intro = old_seen
 	await get_tree().process_frame
-
 
 
 func _test_settings_layout() -> void:
@@ -1181,7 +1200,6 @@ func _test_menu_pointer_input() -> void:
 	for i in range(6): await get_tree().process_frame
 	ok("home actions accept touch and mouse; all five New Game routes launch")
 
-
 func _touch_menu_row(row: Control) -> void:
 	var press := InputEventScreenTouch.new()
 	press.index = 0
@@ -1195,10 +1213,8 @@ func _touch_menu_row(row: Control) -> void:
 	get_viewport().push_input(release, true)
 
 
-
 func _send_mouse_click(pos: Vector2) -> void:
 	_send_mouse_button(pos, MOUSE_BUTTON_LEFT)
-
 
 func _send_mouse_button(pos: Vector2, button: MouseButton) -> void:
 	var motion := InputEventMouseMotion.new()
@@ -1212,7 +1228,6 @@ func _send_mouse_button(pos: Vector2, button: MouseButton) -> void:
 		event.position = pos
 		event.global_position = pos
 		get_viewport().push_input(event, true)
-
 
 func _walk_controls(n: Node) -> Array:
 	var out: Array = []
@@ -1849,7 +1864,6 @@ func _test_quindici() -> void:
 	else:
 		fail("classic capture changed by the variant")
 
-
 func _sort_key(g: Array) -> String:
 	var s: Array = g.duplicate()
 	s.sort()
@@ -2054,7 +2068,6 @@ func _test_back_gesture() -> void:
 	else: fail("title quit confirm left a stranded blocker")
 	title.queue_free()
 	await get_tree().process_frame
-
 
 func _dim_count(n: Node) -> int:
 	var c := 0
@@ -2363,11 +2376,9 @@ func _test_other_oath_picker_signals() -> void:
 	screen.queue_free()
 	await get_tree().process_frame
 
-
 func fail(msg: String) -> void:
 	failures += 1
 	print("FAIL: ", msg)
-
 
 func ok(msg: String) -> void:
 	checks += 1
@@ -2412,7 +2423,6 @@ func _test_capture_math() -> void:
 		fail("primiera values wrong")
 	else:
 		ok("primiera values")
-
 
 func _test_rules() -> void:
 	var d = DuelScript.new({"mode": T.Mode.QUICK, "seed": 3})
@@ -2514,7 +2524,6 @@ func _test_raid_rules() -> void:
 	else:
 		ok("Raid cannot select a veiled card")
 
-
 func _test_ai_games() -> void:
 	var games := 0
 	var cards_ok := true
@@ -2593,7 +2602,6 @@ func _test_ai_games() -> void:
 		ok("every game reached a terminal state")
 	print("  info  %d games · %d scopas (%.2f/game) · %d drawn" % [games, scopa_total, float(scopa_total) / games, draws])
 
-
 func _test_quests() -> void:
 	var d = DuelScript.new({"mode": T.Mode.QUICK, "seed": 11})
 	if d.quests.size() != 2:
@@ -2612,7 +2620,6 @@ func _test_quests() -> void:
 			ok("puzzle '%s' solvable in %d moves: %s" % [pz.name, solved.size(), _fmt_line(solved)])
 	if T.PUZZLES.size() != 3:
 		fail("expected three puzzles")
-
 
 func _fmt_line(line: Array) -> String:
 	var parts: Array = []
@@ -2653,7 +2660,6 @@ func _solve_puzzle(pz: Dictionary, line: Array, depth: int):
 	# also allow finisher lines that end the hand
 	return null
 
-
 func _puzzle_goal_met(d, goal: String) -> bool:
 	match goal:
 		"scopa":
@@ -2665,7 +2671,6 @@ func _puzzle_goal_met(d, goal: String) -> bool:
 		"captures":
 			return d.captured[0].size() >= 12
 	return false
-
 
 func _test_save_resume() -> void:
 	var a = DuelScript.new({"mode": T.Mode.QUICK, "seed": 77, "player_faction": T.GROVE, "bot_faction": T.CROWN})

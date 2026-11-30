@@ -129,10 +129,10 @@ func _build() -> void:
 	_build_modes()
 
 	# A fixed, safe-area-aligned control stays reachable even when the title scrolls.
-	_settings_button = UI.button("⚙", "ghost", 30)
+	_settings_button = UI.button("⚙", "ghost", 38)
 	_settings_button.name = "SettingsButton"
 	_settings_button.tooltip_text = "Settings"
-	_settings_button.custom_minimum_size = Vector2(56, 56)
+	_settings_button.custom_minimum_size = Vector2(72, 72)
 	_settings_button.z_index = 5
 	_settings_button.pressed.connect(_open_settings)
 	add_child(_settings_button)
@@ -227,13 +227,16 @@ func _update_title_layout() -> void:
 			_title_margin.add_theme_constant_override("margin_right", int(maxf(24, global_position.x + size.x - bottom_right.x)))
 			_title_margin.add_theme_constant_override("margin_top", int(maxf(16, top_left.y)))
 			_title_margin.add_theme_constant_override("margin_bottom", int(maxf(16, viewport.y - bottom_right.y)))
-	# Align the gear with the same safe insets as the title content.
-	var gear_right := float(_title_margin.get_theme_constant("margin_right"))
+	# Landscape places Settings at the safe top left; portrait keeps it at the right.
 	var gear_top := float(_title_margin.get_theme_constant("margin_top"))
-	_settings_button.offset_left = -gear_right - 56.0
-	_settings_button.offset_right = -gear_right
+	var gear_left := float(_title_margin.get_theme_constant("margin_left"))
+	var gear_right := float(_title_margin.get_theme_constant("margin_right"))
+	_settings_button.anchor_left = 0.0 if wide else 1.0
+	_settings_button.anchor_right = 0.0 if wide else 1.0
+	_settings_button.offset_left = gear_left if wide else -gear_right - 72.0
+	_settings_button.offset_right = gear_left + 72.0 if wide else -gear_right
 	_settings_button.offset_top = gear_top
-	_settings_button.offset_bottom = gear_top + 56.0
+	_settings_button.offset_bottom = gear_top + 72.0
 	# How much the record text may grow. Width alone is the wrong budget: an iPad
 	# portrait is 720x960 in canvas units, so it scaled the record to 1.3x on a
 	# canvas 209 px SHORTER than the 540x960 phone the layout was tuned for, and
@@ -417,11 +420,13 @@ func _layout_sheet() -> void:
 		var factions: GridContainer = _sheet_panel.get_meta("navigation_factions")
 		var modes: GridContainer = _sheet_panel.get_meta("navigation_modes")
 		layout.columns = 2 if _title_landscape else 1
-		modes.columns = 1 if _title_landscape else 2
+		modes.columns = 2
 		for button in factions.get_children():
-			button.custom_minimum_size.y = 230.0 if _title_landscape else 140.0
-		_faction_power_title.add_theme_font_size_override("font_size", 28 if _title_landscape else 24)
-		_faction_power_text.add_theme_font_size_override("font_size", 26 if _title_landscape else 20)
+			button.custom_minimum_size.y = clampf(size.y * (0.17 if _title_landscape else 0.105), 72.0, 160.0)
+		for row in modes.get_children():
+			row.custom_minimum_size.y = clampf(size.y * 0.10, 70.0, 100.0)
+		_faction_power_title.add_theme_font_size_override("font_size", 22 if size.y < 800 else 26)
+		_faction_power_text.add_theme_font_size_override("font_size", 18 if size.y < 800 else 22)
 		var power_font := _faction_power_text.get_theme_font("font")
 		var power_size := _faction_power_text.get_theme_font_size("font_size")
 		_faction_power_text.custom_minimum_size.y = power_font.get_height(power_size) * 2.0 + 4.0
@@ -499,11 +504,11 @@ func _faction_card(f: int) -> Button:
 	pp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(pp)
 	b.resized.connect(func():
-		caption.offset_top = -78 if _title_landscape else -45
+		caption.offset_top = -54 if _title_landscape else -45
 		nm.add_theme_font_override("font", ThemeDB.fallback_font if _title_landscape else UI.font_title())
 		pp.add_theme_font_override("font", ThemeDB.fallback_font if _title_landscape else UI.font_body())
-		nm.add_theme_font_size_override("font_size", 30 if _title_landscape else (14 if b.size.x < 80 else 18))
-		pp.add_theme_font_size_override("font_size", 23 if _title_landscape else 14))
+		nm.add_theme_font_size_override("font_size", 21 if _title_landscape else (14 if b.size.x < 80 else 18))
+		pp.add_theme_font_size_override("font_size", 16 if _title_landscape else 14))
 
 	return b
 
@@ -564,12 +569,17 @@ func _open_new_game() -> void:
 	layout.add_theme_constant_override("h_separation", 16)
 	layout.add_theme_constant_override("v_separation", 12)
 	body.add_child(layout)
+	var faction_column := VBoxContainer.new()
+	faction_column.name = "FactionColumn"
+	faction_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	faction_column.add_theme_constant_override("separation", 8)
+	layout.add_child(faction_column)
 	var factions := GridContainer.new()
 	factions.columns = 2
 	factions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	factions.add_theme_constant_override("h_separation", 8)
 	factions.add_theme_constant_override("v_separation", 8)
-	layout.add_child(factions)
+	faction_column.add_child(factions)
 	for f in range(4):
 		var button := _faction_card(f)
 		button.custom_minimum_size.y = 160.0
@@ -584,7 +594,7 @@ func _open_new_game() -> void:
 	var power := PanelContainer.new()
 	power.name = "FactionPower"
 	power.add_theme_stylebox_override("panel", UI.fantasy_style("panel", 12, 8))
-	choices.add_child(power)
+	faction_column.add_child(power)
 	var power_content := VBoxContainer.new()
 	power_content.add_theme_constant_override("separation", 4)
 	power.add_child(power_content)
@@ -600,9 +610,6 @@ func _open_new_game() -> void:
 	_faction_power_text.max_lines_visible = 2
 	_faction_power_text.add_theme_font_override("font", ThemeDB.fallback_font)
 	power_content.add_child(_faction_power_text)
-	var usage := UI.label("Oaths are off in Classic mode" if Profile.classic_mode else "1 Favor · Once per hand", 18, UI.TEXT_DIM, false, true)
-	usage.add_theme_font_override("font", ThemeDB.fallback_font)
-	power_content.add_child(usage)
 	_refresh_factions()
 	var modes := GridContainer.new()
 	modes.columns = 2
@@ -612,7 +619,7 @@ func _open_new_game() -> void:
 	choices.add_child(modes)
 	var entries := [
 		["Duel", "One hand", "QUICK", func(): _launch(T.Mode.QUICK), UI.GOLD],
-		["Fifteen", "Capture totals of 15", "XV", _launch_quindici, Color("6fa8d4")],
+		["Fifteen", "Capture 15’s", "XV", _launch_quindici, Color("6fa8d4")],
 		["Ranked", "Best of three", "RANKED", _open_ranked, Color("9d7fe0")],
 		["Campaign", "Four bosses", "CAMPAIGN", _open_campaign, Color("c86f4a")],
 		["Cirulla", "First to 51", "CIRULLA", func(): _launch(T.Mode.CIRULLA, {"oaths": false}), Color("5fae68")],
@@ -699,8 +706,12 @@ func _mode_row(title: String, sub: String, badge: String, cb: Callable, accent: 
 	var apply_type := func():
 		t.add_theme_font_override("font", ThemeDB.fallback_font)
 		subtitle.add_theme_font_override("font", ThemeDB.fallback_font)
-		t.add_theme_font_size_override("font_size", int(clampf(size.y * 0.04, 30, 42)) if _title_landscape else int(clampf(size.x * 0.05, 26, 38)))
-		subtitle.add_theme_font_size_override("font_size", int(clampf(size.y * 0.028, 23, 30)) if _title_landscape else int(clampf(size.x * 0.033, 18, 26)))
+		if not register:
+			t.add_theme_font_size_override("font_size", int(clampf(p.size.x * 0.085, 18, 30)))
+			subtitle.add_theme_font_size_override("font_size", int(clampf(p.size.x * 0.06, 14, 20)))
+		else:
+			t.add_theme_font_size_override("font_size", int(clampf(size.y * 0.04, 30, 42)) if _title_landscape else int(clampf(size.x * 0.05, 26, 38)))
+			subtitle.add_theme_font_size_override("font_size", int(clampf(size.y * 0.028, 23, 30)) if _title_landscape else int(clampf(size.x * 0.033, 18, 26)))
 	p.resized.connect(apply_type)
 
 	var go := UI.button("", "ghost", 18)
