@@ -34,6 +34,7 @@ var _codex: Control
 var _sheet_panel: PanelContainer
 var _scroll: ScrollContainer
 var _title_margin: MarginContainer
+var _settings_button: Button
 var _title_columns: HBoxContainer
 var _title_left: VBoxContainer
 var _title_right: VBoxContainer
@@ -127,6 +128,16 @@ func _build() -> void:
 	col.add_child(_mode_list)
 	_build_modes()
 
+	# A fixed, safe-area-aligned control stays reachable even when the title scrolls.
+	_settings_button = UI.button("⚙", "ghost", 30)
+	_settings_button.name = "SettingsButton"
+	_settings_button.tooltip_text = "Settings"
+	_settings_button.custom_minimum_size = Vector2(56, 56)
+	_settings_button.z_index = 5
+	_settings_button.pressed.connect(_open_settings)
+	add_child(_settings_button)
+	_settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+
 	var stats := _stats_panel()
 	col.add_child(stats)
 	_title_parts = [mast, _mode_list, stats]
@@ -216,6 +227,13 @@ func _update_title_layout() -> void:
 			_title_margin.add_theme_constant_override("margin_right", int(maxf(24, global_position.x + size.x - bottom_right.x)))
 			_title_margin.add_theme_constant_override("margin_top", int(maxf(16, top_left.y)))
 			_title_margin.add_theme_constant_override("margin_bottom", int(maxf(16, viewport.y - bottom_right.y)))
+	# Align the gear with the same safe insets as the title content.
+	var gear_right := float(_title_margin.get_theme_constant("margin_right"))
+	var gear_top := float(_title_margin.get_theme_constant("margin_top"))
+	_settings_button.offset_left = -gear_right - 56.0
+	_settings_button.offset_right = -gear_right
+	_settings_button.offset_top = gear_top
+	_settings_button.offset_bottom = gear_top + 56.0
 	# How much the record text may grow. Width alone is the wrong budget: an iPad
 	# portrait is 720x960 in canvas units, so it scaled the record to 1.3x on a
 	# canvas 209 px SHORTER than the 540x960 phone the layout was tuned for, and
@@ -520,18 +538,13 @@ func _build_modes() -> void:
 	var entries := [
 		["Continue", "Resume your duel" if saved else "No saved duel", "RESUME", _resume_duel, Color("9d7fe0")],
 		["New Game", "Choose a mode", "QUICK", _open_new_game, UI.GOLD],
-		["Cirulla", "A Ligurian Scopa variant · first to 51", "CIRULLA", _open_cirulla, Color("5fae68")],
 		["Codex", "How to play", "LEARN", _open_codex, UI.TEXT_DIM],
-		["Settings", "Preferences", "SETTINGS", _open_settings, UI.TEXT_DIM],
 		["About", "Four Realms", "ABOUT", _open_about, UI.TEXT_DIM],
 	]
 	for entry in entries:
 		var row := _mode_row(entry[0], entry[1], entry[2], entry[3], entry[4])
 		row.name = entry[0].replace(" ", "") + "Entry"
 		_mode_list.add_child(row)
-		if entry[0] == "Settings":
-			var action: Button = row.get_meta("action")
-			action.name = "SettingsButton"
 		if entry[0] == "Continue" and not saved:
 			row.modulate.a = 0.45
 			var arrow: Button = row.get_meta("action")
@@ -602,6 +615,7 @@ func _open_new_game() -> void:
 		["Fifteen", "Capture totals of 15", "XV", _launch_quindici, Color("6fa8d4")],
 		["Ranked", "Best of three", "RANKED", _open_ranked, Color("9d7fe0")],
 		["Campaign", "Four bosses", "CAMPAIGN", _open_campaign, Color("c86f4a")],
+		["Cirulla", "First to 51", "CIRULLA", func(): _launch(T.Mode.CIRULLA, {"oaths": false}), Color("5fae68")],
 	]
 	for entry in entries:
 		var row := _mode_row(entry[0], entry[1], entry[2], entry[3], entry[4], false)
@@ -906,21 +920,6 @@ func _campaign_row(c: Dictionary) -> Control:
 	return btn
 
 
-func _open_cirulla() -> void:
-	var p := _sheet("CIRULLA")
-	var v: VBoxContainer = p.get_meta("body")
-	var text := "First to 51 points. Capture by matching, adding to your card, or making 15. "
-	text += "Aces sweep unless an Ace is already on the table. Declarations are automatic. "
-	text += "The 7 of Grove is wild for deal bonuses only; Forge is the scoring suit. "
-	text += "Oaths, faction bonuses and quests are off."
-	v.add_child(UI.label(text, 18, UI.TEXT, false, true))
-	var go := UI.button("Play Cirulla", "primary")
-	go.pressed.connect(func():
-		_codex_close()
-		_launch(T.Mode.CIRULLA, {"oaths": false}))
-	v.add_child(go)
-
-
 func _open_puzzle() -> void:
 	var idx := Profile.daily_puzzle_index()
 	var pz: Dictionary = T.PUZZLES[idx]
@@ -1046,39 +1045,83 @@ func _codex_close() -> void:
 func _open_codex() -> void:
 	var p := _sheet("CODEX")
 	var v: VBoxContainer = p.get_meta("body")
-	v.add_child(UI.label("How Four Realms works", 26, UI.PARCHMENT, true))
-	v.add_child(_para("Four Realms is inspired by Scopa, a traditional Italian card game."))
+	v.add_child(UI.label("Cards & dealing", 26, UI.PARCHMENT, true))
 	v.add_child(_para(
-		"A 40-card deck, ranks 1–10 in four factions, replaces the suits: Forge (Coins), "
-		+ "Grove (Cups), Horde (Swords) and Crown (Batons). Each player is dealt 3 cards; "
-		+ "4 lie face up on the table."))
+		"Four Realms uses 40 cards: ranks 1–10 in Forge (Coins), Grove (Cups), Horde (Swords) and Crown (Batons). Deal 3 cards to "
+		+ "each player and 4 to the table. When hands are empty, deal 3 more each until the deck runs out."
+	))
 	v.add_child(_para(
-		"On your turn play one card. If its rank matches a table card you capture it. "
-		+ "If a set of table cards adds up to your rank, you may capture that set instead "
-		+ "— one card for a rank, or several whose sum equals it. Rank 10 can only take an exact 10."))
+		"Play one card on your turn. You must capture if it has a legal capture; choose among the options. Otherwise it stays on "
+		+ "the table. Clearing the table scores a sweep, except on the last play of the hand. The last player to capture collects "
+		+ "the remaining table cards."
+	))
+	v.add_child(UI.label("Duel · standard Scopa", 26, UI.PARCHMENT, true))
 	v.add_child(_para(
-		"Clear every card off the table with a capture to score a sweep. The final "
-		+ "capture of a hand does not score a sweep. The last player to capture collects "
-		+ "any remaining table cards at the end of the hand."))
-	v.add_child(UI.label("Scoring, live", 26, UI.PARCHMENT, true))
+		"Capture one card of the same rank, or two or more cards whose ranks add up to yours. A 5 can take a 5 or a 2 and 3. A 10 "
+		+ "can take only an exact 10. One hand; the higher score wins."
+	))
+	v.add_child(UI.label("Standard scoring", 26, UI.PARCHMENT, true))
 	for line in [
-		["Loot", "most captured cards"],
-		["Treasury", "most Forge cards"],
-		["Runestone", "whoever holds the 7 of Forge"],
-		["Banner", "best Banner total — 7=21, 6=18, Ace=16, faces=10 per faction"],
-		["Glory", "one point per sweep"],
+		["Loot", "1 point for the most captured cards"],
+		["Treasury", "1 point for the most Forge cards"],
+		["Runestone", "1 point for the 7 of Forge"],
+		["Banner", "1 point for the highest Banner total"],
+		["Glory", "1 point for each sweep"],
 	]:
 		v.add_child(_score_line(line[0], line[1]))
-	v.add_child(UI.label("Oaths & Favor", 26, UI.PARCHMENT, true))
-	v.add_child(_para("You gain 1 Favor whenever you make a sweep or capture any 7. Once per hand, you may spend 1 Favor to use your faction's Oath. Classic Mode turns Oaths off entirely."))
-	for f in range(4):
-		var info: Dictionary = T.FACTIONS[f]
-		v.add_child(_oath_line(f))
-	v.add_child(UI.label("Quests", 26, UI.PARCHMENT, true))
 	v.add_child(_para(
-		"Every duel shows two public quests. Complete a quest to earn its bonus Renown. "
-		+ "They exist to teach strong card-play habits: hoard the 7s, deny the Runestone, "
-		+ "keep the table clean."))
+		"Banner totals your best card in each faction: 7 = 21, 6 = 18, 1 = 16, 5 = 15, 4 = 14, 3 = 13, 2 = 12, and 8–10 = 10. A "
+		+ "missing faction contributes zero. Ties normally score nothing; Horde wins a Loot or Treasury tie against another "
+		+ "faction, and Crown wins a Banner tie."
+	))
+	v.add_child(UI.label("Ranked Duel", 26, UI.PARCHMENT, true))
+	v.add_child(_para(
+		"Standard captures and scoring. Play up to three hands, ending early when either player reaches 11 Renown. The higher "
+		+ "total wins; equal totals are a draw."
+	))
+	v.add_child(UI.label("Campaign", 26, UI.PARCHMENT, true))
+	v.add_child(_para("Each boss plays one hand with standard captures and scoring plus a special twist:"))
+	v.add_child(_score_line("Warden", "One table card is veiled from both players until the table thins to two cards."))
+	v.add_child(_score_line("Grasha", "Her sweeps are worth 2 points from turn six onward."))
+	v.add_child(_score_line("Thane", "His Forge cards count double when comparing Treasury."))
+	v.add_child(_score_line("Regent", "She wins a tied Banner."))
+	v.add_child(UI.label("Fifteen Duel", 26, UI.PARCHMENT, true))
+	v.add_child(_para(
+		"Your played card plus the captured table cards must total exactly 15. A 5 can capture a 10, or a 4 can capture a 7 and a "
+		+ "4. A matching card alone is not a capture; it may be part of a group totalling 15. One hand; otherwise use standard "
+		+ "scoring, Oaths and quests."
+	))
+	v.add_child(UI.label("Cirulla", 26, UI.PARCHMENT, true))
+	v.add_child(_para(
+		"Capture one matching card, a group summing to your card, or a group that makes 15 with your card. A 10 can take a sum of "
+		+ "cards. Choose any legal capture. An Ace can take the whole table if no Ace is there; otherwise take one Ace. A 15 "
+		+ "capture is also an option."
+	))
+	v.add_child(_para(
+		"If the opening table has two or more Aces, redeal. If its four cards total 15 or 30, the dealer captures them for 1 or 2 "
+		+ "points. The 7 of Grove is wild for this bonus and declarations only; once played or captured it is an ordinary 7."
+	))
+	v.add_child(_para(
+		"Every fresh three-card hand totalling 9 or less declares for 3 points; three equal ranks declare for 10. The wild 7 can "
+		+ "stand for any rank 1–10. The best declaration is automatic and the declared hand remains face-up as it is played."
+	))
+	v.add_child(_para(
+		"Score 1 each for most cards, most Forge cards, the 7 of Forge and best complete Banner, plus sweeps and declarations. "
+		+ "Tied categories score nothing; a Banner requires all four factions."
+	))
+	v.add_child(_para(
+		"Forge 1–2–3 scores 3 extra points, plus 1 for each consecutive 4, 5 and 6. Forge 8–9–10 scores 5. Capturing all ten "
+		+ "Forge cards wins immediately. Otherwise the higher score wins when someone reaches 51 at a hand's end; if tied at 51 or "
+		+ "more, play another hand. No Oaths, quests or faction bonuses."
+	))
+	v.add_child(UI.label("Oaths, Favor & quests", 26, UI.PARCHMENT, true))
+	v.add_child(_para(
+		"In Duel, Ranked, Campaign and Fifteen, gain 1 Favor for a sweep or a capture containing a 7. Spend 1 Favor for your "
+		+ "faction's Oath once per hand. Classic Mode turns Oaths off; faction scoring tie rules still apply. Complete the two "
+		+ "public quests for bonus Renown."
+	))
+	for f in range(4):
+		v.add_child(_oath_line(f))
 	var close := UI.button("Understood", "primary")
 	close.pressed.connect(_codex_close)
 	v.add_child(close)

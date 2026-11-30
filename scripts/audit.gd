@@ -267,6 +267,22 @@ func _test_menu_sheets() -> void:
 			"codex":
 				title._open_codex()
 		await get_tree().process_frame
+		if entry[1] == "codex" and title._sheet_panel != null:
+			var labels := PackedStringArray()
+			for control in _walk_controls(title._sheet_panel):
+				if control is Label:
+					labels.append(control.text)
+			var contents := "\n".join(labels)
+			var missing := PackedStringArray()
+			for topic in ["Duel · standard Scopa", "Ranked Duel", "Campaign", "Fifteen Duel", "Cirulla", "Oaths, Favor & quests"]:
+				if not contents.contains(topic):
+					missing.append(topic)
+			if not contents.contains("51") or not contents.contains("7 of Grove") or not contents.contains("15"):
+				missing.append("variant rules")
+			if missing.is_empty():
+				ok("Codex explains each playable mode and its distinguishing rules")
+			else:
+				fail("Codex missing sections: " + ", ".join(missing))
 		title._codex_close()
 		await get_tree().process_frame
 	ok("campaign and codex sheets open without error")
@@ -293,7 +309,7 @@ func _test_settings_dialog() -> void:
 	title._build_modes()
 	title._scroll.scroll_vertical = 0
 	for i in range(4): await get_tree().process_frame
-	var button: Control = title.find_child("SettingsEntry", true, false)
+	var button: Control = title.find_child("SettingsButton", true, false)
 	if button == null or title.find_child("ClassicSettings", true, false) != null or title.find_child("TableSettings", true, false) != null or title.find_child("AnimationSettings", true, false) != null:
 		fail("settings: missing button or controls still on title page")
 	else:
@@ -966,7 +982,16 @@ func _test_landscape_title() -> void:
 				good = false
 		if title._scroll.get_v_scroll_bar().max_value > title._scroll.get_v_scroll_bar().page + 1:
 			good = false
-		if title._mode_list.get_child_count() != 6:
+		var names := PackedStringArray()
+		for row in title._mode_list.get_children():
+			names.append(row.name)
+		if names != PackedStringArray(["ContinueEntry", "NewGameEntry", "CodexEntry", "AboutEntry"]):
+			good = false
+		var gear: Control = title.find_child("SettingsButton", true, false)
+		var title_bounds: Rect2 = title.get_global_rect()
+		if gear == null or not title_bounds.encloses(gear.get_global_rect()) or gear.size.x < 44 or gear.size.y < 44:
+			good = false
+		elif absf(gear.get_global_rect().end.x - (title_bounds.end.x - title._title_margin.get_theme_constant("margin_right"))) > 1.0:
 			good = false
 	title.faction = T.HORDE
 	title._open_new_game()
@@ -977,7 +1002,7 @@ func _test_landscape_title() -> void:
 	if title.faction != T.HORDE or title._sheet_panel != sheet or title._faction_power_text.text != T.FACTIONS[T.HORDE].oath_short:
 		good = false
 	if good:
-		ok("six home actions and the complete record fit without scrolling across both orientations")
+		ok("four home actions, settings gear and the record fit across both orientations")
 	else:
 		fail("home navigation or record overflowed, scrolled, or lost state on rotation")
 	title._codex_close()
@@ -999,7 +1024,7 @@ func _test_settings_layout() -> void:
 	for dims in [Vector2(320, 568), Vector2(360, 640), Vector2(540, 600)]:
 		host.size = dims
 		for i in range(6): await get_tree().process_frame
-		var settings: Control = title.find_child("SettingsEntry", true, false)
+		var settings: Control = title.find_child("SettingsButton", true, false)
 		var sr: Rect2 = settings.get_global_rect()
 		var hr: Rect2 = host.get_global_rect()
 		if sr.position.x < hr.position.x or sr.end.x > hr.end.x:
@@ -1067,7 +1092,7 @@ func _test_menu_pointer_input() -> void:
 	var title = main.current
 	title._codex_close()
 	# Every home destination is reachable through native touch events.
-	for name in ["NewGame", "Cirulla", "Codex", "Settings", "About"]:
+	for name in ["NewGame", "Codex", "About"]:
 		var row: Control = title._mode_list.get_node(name + "Entry")
 		_touch_menu_row(row)
 		for i in range(6): await get_tree().process_frame
@@ -1075,6 +1100,14 @@ func _test_menu_pointer_input() -> void:
 			fail("native touch did not open " + name)
 		title._codex_close()
 		await get_tree().process_frame
+	# Settings is a fixed gear rather than a home tile.
+	var gear: Control = title.find_child("SettingsButton", true, false)
+	_send_mouse_click(gear.get_global_rect().get_center())
+	for i in range(6): await get_tree().process_frame
+	if title._sheet_panel == null:
+		fail("settings gear did not open its sheet")
+	title._codex_close()
+	await get_tree().process_frame
 	# Mouse activation of the same row opens the mode chooser.
 	var new_game: Control = title._mode_list.get_node("NewGameEntry")
 	_send_mouse_click(new_game.get_global_rect().get_center())
@@ -1083,11 +1116,15 @@ func _test_menu_pointer_input() -> void:
 		fail("mouse click did not open New Game")
 		return
 	# Native touch launches each immediate game type from the chooser.
-	for spec in [["Duel", T.Mode.QUICK], ["Fifteen", T.Mode.QUINDICI], ["Ranked", T.Mode.RANKED]]:
+	for spec in [["Duel", T.Mode.QUICK], ["Fifteen", T.Mode.QUINDICI], ["Ranked", T.Mode.RANKED], ["Cirulla", T.Mode.CIRULLA]]:
 		title = main.current
 		title._open_new_game()
 		for i in range(6): await get_tree().process_frame
 		var row: Control = title._sheet_panel.find_child(spec[0] + "Entry", true, false)
+		var chooser_body: VBoxContainer = title._sheet_panel.get_meta("body")
+		var chooser_scroll: ScrollContainer = chooser_body.get_parent()
+		chooser_scroll.ensure_control_visible(row)
+		for i in range(4): await get_tree().process_frame
 		_touch_menu_row(row)
 		await get_tree().create_timer(0.9).timeout
 		if main.current.get("duel") == null or main.current.duel.mode != spec[1]:
@@ -1112,6 +1149,21 @@ func _test_menu_pointer_input() -> void:
 		if power_panel.size.distance_to(power_size) > 0.5:
 			fail("faction summary changed the panel size")
 	last_faction.pressed.emit()
+	var cirulla: Control = title._sheet_panel.find_child("CirullaEntry", true, false)
+	var mode_body: VBoxContainer = title._sheet_panel.get_meta("body")
+	var mode_scroll: ScrollContainer = mode_body.get_parent()
+	mode_scroll.ensure_control_visible(cirulla)
+	for i in range(4): await get_tree().process_frame
+	_touch_menu_row(cirulla)
+	await get_tree().create_timer(0.9).timeout
+	if main.current.get("duel") == null or main.current.duel.mode != T.Mode.CIRULLA or main.current.duel.player_faction != T.CROWN:
+		fail("Cirulla lost the selected faction")
+	main.show_title()
+	for i in range(6): await get_tree().process_frame
+	title = main.current
+	title._open_new_game()
+	for i in range(6): await get_tree().process_frame
+	title._faction_buttons[-1].pressed.emit()
 	var campaign: Control = title._sheet_panel.find_child("CampaignEntry", true, false)
 	_touch_menu_row(campaign)
 	for i in range(6): await get_tree().process_frame
@@ -1127,7 +1179,7 @@ func _test_menu_pointer_input() -> void:
 	Profile.clear_duel()
 	main.show_title()
 	for i in range(6): await get_tree().process_frame
-	ok("home actions accept touch and mouse; all four New Game routes launch")
+	ok("home actions accept touch and mouse; all five New Game routes launch")
 
 
 func _touch_menu_row(row: Control) -> void:

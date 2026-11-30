@@ -83,10 +83,10 @@ Everything in the brief, playable end to end:
 
 ### Window sizes and orientation
 
-The home screen offers Continue, New Game, Cirulla, Codex, Settings and About.
-Its six actions and complete record panel fit in portrait and landscape.
+The home screen offers Continue, New Game, Codex and About, with Settings in
+the top-right gear. Its actions and record panel fit in portrait and landscape.
 Continue is available when a saved duel exists. New Game contains the faction
-picker and Duel, Fifteen, Ranked and Campaign. Both touch and mouse activate
+picker and Duel, Fifteen, Ranked, Campaign and Cirulla. Both touch and mouse activate
 menu entries; swiping across an entry cancels its tap. Handheld layouts account
 for display safe areas.
 
