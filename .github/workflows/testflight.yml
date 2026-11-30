@@ -10,7 +10,7 @@ on:
           - cloud
           - manual
           - unsigned
-        default: cloud
+        default: manual
         required: true
       build_number:
         description: 'Optional unique Apple build number (default: run number × 100 + attempt)'
@@ -19,7 +19,7 @@ on:
       upload:
         description: 'Upload the signed IPA to App Store Connect / TestFlight'
         type: boolean
-        default: false
+        default: true
         required: true
 
 permissions:

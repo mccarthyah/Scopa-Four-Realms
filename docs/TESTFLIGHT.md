@@ -83,12 +83,12 @@ on valid credentials and Apple processing.
 ## Run the workflow
 
 1. Open **Actions → iOS TestFlight → Run workflow** and choose the branch.
-2. Choose **cloud** signing. Optionally enter a positive integer build number
-   greater than previous builds for that marketing version. The default is
-   `run_number × 100 + run_attempt`, unique within this workflow but potentially
-   lower than or colliding with builds made elsewhere.
-3. Leave **Upload** off for an export-only test (just proving the project builds
-   and signs), or turn it on to upload to App Store Connect / TestFlight. There is
+2. **Manual** signing is selected by default. Leave the build number blank to
+   use `run_number × 100 + run_attempt`, or enter a positive integer greater than
+   previous builds for that marketing version. The automatic number is unique
+   within this workflow but may collide with builds made elsewhere.
+3. **Upload** is on by default; turn it off for an export-only test (just proving
+   the project builds and signs). There is
    no option to keep the IPA: the run either uploads to Apple or discards the
    build. This is deliberate — the repository is public, so any Actions artifact
    would be broadly downloadable, and a signed IPA does not belong on a public
