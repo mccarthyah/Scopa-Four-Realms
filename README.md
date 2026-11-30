@@ -76,14 +76,14 @@ Everything in the brief, playable end to end:
 | **Classic Mode** (Oaths off) | ✅ toggle in the title-screen Settings dialog |
 | Two **public quests** per duel, bonus Renown | ✅ 8 quests, rolled per match, evaluated at hand end |
 | **Campaign** with boss twists | ✅ 4 bosses: veiled table card, late-game fury, double treasure, Banner ties |
-| **Daily Puzzle** — fixed deal, goal in N moves | ✅ 3 hand-authored deals, rotates by date; audit checks solvability |
+| **Cirulla** — Ligurian-style Scopa, first to 51 | ✅ declarations, 15 captures, Ace sweeps and Forge sequence bonuses |
 | **Async duels** | ✅ foundation: the duel serialises exactly (verified) and a mid-hand duel resumes from the title screen. Needs a transport (see *Next*) |
 | Cosmetics only | ✅ card backs, board themes, saved in the profile; no card power anywhere |
 | **Card animation**, all optional | ✅ played cards spin 360° onto the field, captures flash a ring on every matched card, the opponent's hand sits face down above the playfield and thins as it plays. Slower play is a switch; **every** animation can be turned off in settings |
 
 ### Window sizes and orientation
 
-The home screen offers Continue, New Game, Puzzle, Codex, Settings and About.
+The home screen offers Continue, New Game, Cirulla, Codex, Settings and About.
 Its six actions and complete record panel fit in portrait and landscape.
 Continue is available when a saved duel exists. New Game contains the faction
 picker and Duel, Fifteen, Ranked and Campaign. Both touch and mouse activate
@@ -254,16 +254,14 @@ Lucky Sevens · Empty Halls — two are drawn per duel. Completing one earns the
 
 Beating a boss marks it cleared on the campaign sheet (saved in your profile).
 
-### Daily Puzzle
+### Cirulla
 
-Three fixed deals rotate daily (stable per date):
-
-1. **Sweep the Hall** — empty the table for a sweep in 3 moves.
-2. **Gather the Runestone** — capture the 7 of Forge in 2 moves (the Runestone can never fall to a sum).
-3. **Golden Banner** — finish with a Banner total over 40.
-
-The automated audit searches each hand-authored puzzle for a solution within its move limit. Beating
-one marks it solved for the day on the title screen.
+A two-player game against the AI, played until one player leads at 51 points or
+wins immediately by capturing all ten Forge cards. Forge represents coins and
+the 7 of Grove is the wild card for opening-table and hand-declaration bonuses.
+Declarations are automatic and revealed hands remain face-up until played.
+Oaths, quests and faction scoring abilities are disabled for this variant.
+The old puzzle data remains available solely for compatibility with saved games.
 
 ---
 

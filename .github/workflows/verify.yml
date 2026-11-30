@@ -108,6 +108,11 @@ jobs:
           echo "GODOT=$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
       - name: Import assets (builds the .godot cache a bare checkout lacks)
         run: "$GODOT --headless --path . --import"
+      - name: Test Cirulla rules and complete matches
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path . --script tools/test_cirulla_rules.gd
+          "$GODOT" --headless --path . --script tools/test_cirulla_game.gd
       - name: Run the audit
         # --headless forces the dummy renderer, so this proves the rules, the
         # serialisation and that every screen BUILDS - it proves nothing about

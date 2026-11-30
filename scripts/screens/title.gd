@@ -520,7 +520,7 @@ func _build_modes() -> void:
 	var entries := [
 		["Continue", "Resume your duel" if saved else "No saved duel", "RESUME", _resume_duel, Color("9d7fe0")],
 		["New Game", "Choose a mode", "QUICK", _open_new_game, UI.GOLD],
-		["Puzzle", "Today's challenge", "PUZZLE", _open_puzzle, Color("5fae68")],
+		["Cirulla", "A Ligurian Scopa variant · first to 51", "CIRULLA", _open_cirulla, Color("5fae68")],
 		["Codex", "How to play", "LEARN", _open_codex, UI.TEXT_DIM],
 		["Settings", "Preferences", "SETTINGS", _open_settings, UI.TEXT_DIM],
 		["About", "Four Realms", "ABOUT", _open_about, UI.TEXT_DIM],
@@ -655,7 +655,7 @@ func _mode_row(title: String, sub: String, badge: String, cb: Callable, accent: 
 	emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	emblem.add_theme_stylebox_override("panel", UI.fantasy_style("button_hover", 0, 0))
-	var glyphs := {"SETTINGS": "⚙", "ABOUT": "i", "RESUME": "▶", "QUICK": "✦", "XV": "XV", "RANKED": "★", "CAMPAIGN": "⚑", "PUZZLE": "✧", "LEARN": "i"}
+	var glyphs := {"SETTINGS": "⚙", "ABOUT": "i", "RESUME": "▶", "QUICK": "✦", "XV": "XV", "RANKED": "★", "CAMPAIGN": "⚑", "PUZZLE": "✧", "CIRULLA": "✧", "LEARN": "i"}
 	var emblem_label := UI.label(str(glyphs.get(badge, "✦")), 20, Color("a7ec80"), true)
 	emblem_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	emblem_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -904,6 +904,21 @@ func _campaign_row(c: Dictionary) -> Control:
 	h.add_child(star)
 	btn.add_child(h)
 	return btn
+
+
+func _open_cirulla() -> void:
+	var p := _sheet("CIRULLA")
+	var v: VBoxContainer = p.get_meta("body")
+	var text := "First to 51 points. Capture by matching, adding to your card, or making 15. "
+	text += "Aces sweep unless an Ace is already on the table. Declarations are automatic. "
+	text += "The 7 of Grove is wild for deal bonuses only; Forge is the scoring suit. "
+	text += "Oaths, faction bonuses and quests are off."
+	v.add_child(UI.label(text, 18, UI.TEXT, false, true))
+	var go := UI.button("Play Cirulla", "primary")
+	go.pressed.connect(func():
+		_codex_close()
+		_launch(T.Mode.CIRULLA, {"oaths": false}))
+	v.add_child(go)
 
 
 func _open_puzzle() -> void:

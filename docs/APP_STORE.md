@@ -51,7 +51,7 @@ Rejected alternatives, and why:
 ### Keywords — 96/100, no spaces after commas
 
 ```
-italian,trick,classic,board,solitaire,offline,campaign,puzzle,daily,traditional,settebello,quick
+italian,trick,classic,board,solitaire,offline,campaign,cirulla,traditional,settebello,quick
 ```
 
 Every term here is one the name, subtitle or description does **not** already
@@ -149,7 +149,7 @@ SIX WAYS TO PLAY
 • Quick Duel — one hand, four minutes.
 • Ranked Duel — best of three, first to 11.
 • Campaign — four bosses, each with a rule that breaks yours. A veiled card, a fury that escalates, a doubled treasury, a regent who wins Banner ties.
-• Daily Puzzle — a fixed deal with a fixed goal in a fixed number of moves, solvable, and it rotates every day.
+• Cirulla — play to 51 with 15 captures, Ace sweeps, declarations and bonus scoring.
 • Fifteen Duel — only combinations totalling exactly 15 capture, and a card can never take its own value. A different game wearing the same deck.
 • Codex — the full rules, in the app, nothing to sign up for.
 
@@ -229,8 +229,8 @@ real screen, not replace it.
    Reassures the Scopa-curious that they will not be lost.
 5. **Campaign boss, with the veiled card visible.** `Four bosses. Four rules that break yours.`
    The differentiator against every plain card game.
-6. **Daily puzzle sheet.** `A new puzzle every day. Fixed deals, fixed goals.`
-   Gives a reason to come back.
+6. **Cirulla sheet.** `A Ligurian twist. First to 51.`
+   Introduces the additional game mode.
 
 On iPad, use the same six at `2064×2752`. Do not letterbox the phone shots —
 the portrait layout genuinely differs (the home screen is a two-column grid in

@@ -1067,7 +1067,7 @@ func _test_menu_pointer_input() -> void:
 	var title = main.current
 	title._codex_close()
 	# Every home destination is reachable through native touch events.
-	for name in ["NewGame", "Puzzle", "Codex", "Settings", "About"]:
+	for name in ["NewGame", "Cirulla", "Codex", "Settings", "About"]:
 		var row: Control = title._mode_list.get_node(name + "Entry")
 		_touch_menu_row(row)
 		for i in range(6): await get_tree().process_frame

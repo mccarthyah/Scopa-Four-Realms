@@ -55,10 +55,20 @@ static func build(body: VBoxContainer, score: Dictionary, duel: RefCounted, land
 		_cell(grid, "", ("Captured\n+1 point" if points else "+0 points"),
 			UI.GOOD if points else UI.TEXT_DIM, false, landscape)
 
-	_cell(grid, "Sweeps", "", UI.TEXT, false, landscape)
+	_cell(grid, "Sweeps + declarations" if duel.mode == T.Mode.CIRULLA else "Sweeps", "", UI.TEXT, false, landscape)
 	for who in range(2):
 		_cell(grid, "", "+%d points" % score.scopa[who],
 			UI.GOOD if score.scopa[who] else UI.TEXT_DIM, false, landscape)
+
+	if duel.mode == T.Mode.CIRULLA:
+		for bonus in [["La Piccola", "piccola"], ["La Grande", "grande"]]:
+			_cell(grid, bonus[0], "", UI.TEXT, false, landscape)
+			for who in range(2):
+				_cell(grid, "", "+%d points" % score[bonus[1]][who], UI.GOOD if score[bonus[1]][who] else UI.TEXT_DIM, false, landscape)
+		if score.cappotto[0] or score.cappotto[1]:
+			_cell(grid, "Cappotto", "", UI.GOLD, true, landscape)
+			for who in range(2):
+				_cell(grid, "", "Instant win" if score.cappotto[who] else "—", UI.GOLD, false, landscape)
 
 	_cell(grid, "Hand points", "", UI.GOLD, true, landscape)
 	_cell(grid, "", "+%d" % score.points[0], UI.GOLD, true, landscape)

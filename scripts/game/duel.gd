@@ -20,6 +20,7 @@ class_name Duel
 
 const T := preload("res://scripts/tables.gd")
 const C := preload("res://scripts/game/cards.gd")
+const Cirulla := preload("res://scripts/game/cirulla_rules.gd")
 
 const MAX_FAVOR := 6
 const HAND_SIZE := 3
@@ -64,6 +65,8 @@ var veiled := -1                  # campaign: a table card the player cannot see
 var veil_lifted := false
 var rng := RandomNumberGenerator.new()
 var hands_played := 0
+# Declared hands stay face-up until the next deal.
+var cirulla_revealed: Array = [false, false]
 var stat := {}
 var _capture_table: Array = []
 var _capture_rule := ""
@@ -72,7 +75,7 @@ var _capture_groups := {}
 
 func _init(config: Dictionary = {}) -> void:
 	mode = config.get("mode", T.Mode.QUICK)
-	oaths_enabled = config.get("oaths", T.MODE_INFO[mode].oaths)
+	oaths_enabled = false if mode == T.Mode.CIRULLA else config.get("oaths", T.MODE_INFO[mode].oaths)
 	player_faction = config.get("player_faction", T.FORGE)
 	bot_faction = config.get("bot_faction", T.HORDE)
 	campaign = config.get("campaign", {})
@@ -83,7 +86,9 @@ func _init(config: Dictionary = {}) -> void:
 	renown = [0, 0]
 	match_over = false
 	starter = 0
-	if quests.is_empty() and mode != T.Mode.PUZZLE:
+	if mode == T.Mode.CIRULLA:
+		quests = []
+	elif quests.is_empty() and mode != T.Mode.PUZZLE:
 		quests = _roll_quests()
 	start_hand()
 
@@ -126,18 +131,46 @@ func start_hand() -> void:
 		deck = rest
 		turn = 0
 	else:
-		var d := C.full_deck()
-		_shuffle(d)
-		deck = d
-		for i in range(TABLE_START):
-			table.append(deck.pop_back())
+		# Cirulla rejects initial tables with two or more aces.
+		while true:
+			deck = C.full_deck()
+			_shuffle(deck)
+			table = []
+			for i in range(TABLE_START):
+				table.append(deck.pop_back())
+			if mode != T.Mode.CIRULLA or not Cirulla.invalid_initial_table(table):
+				break
 		for p in range(2):
 			for i in range(HAND_SIZE):
 				hands[p].append(deck.pop_back())
 		turn = starter
+		if mode == T.Mode.CIRULLA:
+			var bonus := Cirulla.table_bonus(table)
+			if bonus > 0:
+				var dealer := 1 - starter
+				captured[dealer].append_array(table)
+				for card in table:
+					_track_capture(dealer, card)
+				table.clear()
+				last_capturer = dealer
+				scopa_count[dealer] += bonus
+				_push({"t": "cirulla_table_bonus", "who": dealer, "points": bonus})
+			_cirulla_declarations()
 
 	_push({"t": "deal"})
 	_maybe_hide_table()
+
+
+## Declarations are automatic: always award the best available bonus and show
+## the remaining cards of the declared hand to the other player.
+func _cirulla_declarations() -> void:
+	cirulla_revealed = [false, false]
+	for who in range(2):
+		var bonus := Cirulla.declaration(hands[who])
+		if bonus:
+			cirulla_revealed[who] = true
+			scopa_count[who] += bonus
+			_push({"t": "cirulla_declaration", "who": who, "points": bonus})
 
 
 func _shuffle(a: Array) -> void:
@@ -197,7 +230,7 @@ func groups_for_player(who: int, card: int) -> Array:
 		_capture_rule = rule
 		_capture_groups.clear()
 	if not _capture_groups.has(card):
-		_capture_groups[card] = C.capture_groups_rule(visible, card, rule)
+		_capture_groups[card] = Cirulla.capture_groups(visible, card) if mode == T.Mode.CIRULLA else C.capture_groups_rule(visible, card, rule)
 	return _capture_groups[card]
 
 
@@ -269,6 +302,9 @@ func play(who: int, card: int, group_idx: int = 0) -> Dictionary:
 			result["scopa"] = true
 			_scopa(who)
 
+	if mode == T.Mode.CIRULLA and Cirulla.coin_bonuses(captured[who]).cappotto:
+		_end_hand()
+		return result
 	_reveal_if_thin()
 	_maybe_hide_table()
 	_advance_turn()
@@ -324,6 +360,8 @@ func _advance_turn() -> void:
 						hands[1].append(deck.pop_back())
 					else:
 						break
+				if mode == T.Mode.CIRULLA:
+					_cirulla_declarations()
 				_push({"t": "deal"})
 				_maybe_hide_table()
 			else:
@@ -472,6 +510,8 @@ func _faction_ability(who: int) -> String:
 
 
 func score_hand() -> Dictionary:
+	if mode == T.Mode.CIRULLA:
+		return _cirulla_score()
 	var p0: Array = captured[0]
 	var p1: Array = captured[1]
 	var pts := [0, 0]
@@ -509,6 +549,30 @@ func score_hand() -> Dictionary:
 		"scopa": [scopa_count[0], scopa_count[1]],
 		"points": pts,
 	}
+
+
+func _cirulla_score() -> Dictionary:
+	var p0: Array = captured[0]
+	var p1: Array = captured[1]
+	var cards := [p0.size(), p1.size()]
+	var coins := [_count_faction(p0, T.FORGE), _count_faction(p1, T.FORGE)]
+	var prim := [Cirulla.primiera(p0), Cirulla.primiera(p1)]
+	var loot := _winner_of(cards[0], cards[1], -1)
+	var treasury := _winner_of(coins[0], coins[1], -1)
+	var banner := _winner_of(prim[0], prim[1], -1)
+	var rs := 0 if p0.has(C.make(7, T.FORGE)) else (1 if p1.has(C.make(7, T.FORGE)) else -1)
+	var bonuses := [Cirulla.coin_bonuses(p0), Cirulla.coin_bonuses(p1)]
+	var pts := [scopa_count[0], scopa_count[1]]
+	for owner in [loot, treasury, banner, rs]:
+		if owner >= 0:
+			pts[owner] += 1
+	for who in range(2):
+		pts[who] += bonuses[who].piccola + bonuses[who].grande
+	return {"loot": loot, "treasury": treasury, "banner": banner, "runestone": rs,
+		"cards": cards, "forge": coins, "primiera": prim, "scopa": scopa_count.duplicate(),
+		"piccola": [bonuses[0].piccola, bonuses[1].piccola],
+		"grande": [bonuses[0].grande, bonuses[1].grande],
+		"cappotto": [bonuses[0].cappotto, bonuses[1].cappotto], "points": pts}
 
 
 ## Who wins a tie?  Returns -1 (nobody) unless a faction/campaign rule claims it.
@@ -582,6 +646,11 @@ func _eval_quests(score: Dictionary) -> void:
 
 
 func _match_finished() -> bool:
+	if mode == T.Mode.CIRULLA:
+		var bonuses := [Cirulla.coin_bonuses(captured[0]), Cirulla.coin_bonuses(captured[1])]
+		if bonuses[0].cappotto or bonuses[1].cappotto:
+			return true
+		return (renown[0] >= 51 or renown[1] >= 51) and renown[0] != renown[1]
 	if mode != T.Mode.RANKED:
 		return true
 	if renown[0] >= T.MODE_INFO[T.Mode.RANKED].target or renown[1] >= T.MODE_INFO[T.Mode.RANKED].target:
@@ -590,6 +659,10 @@ func _match_finished() -> bool:
 
 
 func winner() -> int:
+	if mode == T.Mode.CIRULLA:
+		for who in range(2):
+			if Cirulla.coin_bonuses(captured[who]).cappotto:
+				return who
 	if not puzzle.is_empty():
 		return 0
 	if renown[0] > renown[1]:
@@ -633,7 +706,7 @@ func to_dict() -> Dictionary:
 		"quest_keys": _quest_keys(), "quest_done": quest_done,
 		"hand_over": hand_over, "match_over": match_over,
 		"veiled": veiled, "veil_lifted": veil_lifted,
-		"hands_played": hands_played, "stat": stat,
+		"hands_played": hands_played, "stat": stat, "cirulla_revealed": cirulla_revealed,
 		"player_sweeps": player_sweeps, "player_glory": player_glory,
 		"rng_seed": str(rng.seed), "rng_state": str(rng.state),
 	}
@@ -646,7 +719,7 @@ static func valid_save(save: Variant) -> bool:
 	var d: Dictionary = save.state
 	if not _int_in(d.get("version", 0), 0, 1):
 		return false
-	if not _int_in(d.get("mode"), 0, T.Mode.QUINDICI):
+	if not _int_in(d.get("mode"), 0, T.Mode.CIRULLA):
 		return false
 	for key in ["player_faction", "bot_faction"]:
 		if not _int_in(d.get(key), 0, 3):
@@ -666,6 +739,10 @@ static func valid_save(save: Variant) -> bool:
 		return false
 	if d.match_over and not d.hand_over:
 		return false
+	if d.has("cirulla_revealed"):
+		var revealed: Variant = d.cirulla_revealed
+		if not (revealed is Array) or revealed.size() != 2 or not (revealed[0] is bool) or not (revealed[1] is bool):
+			return false
 	if d.get("rule", C.RULE_CLASSIC) not in [C.RULE_CLASSIC, C.RULE_QUINDICI]:
 		return false
 	for key in ["scopa_count", "favor", "renown", "oath_used", "quest_done"]:
@@ -762,6 +839,7 @@ func from_dict(d: Dictionary) -> void:
 	veiled = int(d.get("veiled", -1))
 	veil_lifted = bool(d.get("veil_lifted", false))
 	hands_played = int(d.get("hands_played", 0))
+	cirulla_revealed = d.get("cirulla_revealed", [false, false])
 	stat = d.get("stat", {})
 	for k in stat.keys():
 		if k == "runestone":
