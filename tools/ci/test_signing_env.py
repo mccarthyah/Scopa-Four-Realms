@@ -8,6 +8,7 @@ as missing. And the two follow-on failures both came from bytes that look like
 text: a PEM pasted where base64 belongs, and whitespace that base64 tolerates
 but a regex does not.
 """
+import base64
 import os
 import subprocess
 import unittest
@@ -125,12 +126,45 @@ class SigningEnvTest(unittest.TestCase):
         self.assertIn('P12_BASE64 <- IOS_DISTRIBUTION_CERTIFICATE_BASE64',
                       result.stdout)
 
-    def test_preferred_spelling_wins_when_both_are_set(self):
+    def test_two_names_with_the_same_value_is_accepted_and_noted(self):
+        """The state this account reached by adding both spellings."""
         result = self.resolve({
             'SECRET_IOS_DISTRIBUTION_P12_BASE64': B64,
-            'SECRET_IOS_CERTIFICATE_BASE64': 'WFlaV1VWVA==',
+            'SECRET_IOS_DISTRIBUTION_CERTIFICATE_BASE64': B64,
         })
+        self.assertEqual(self.status_of(result.stdout), 0, result.stderr)
         self.assertEqual(self.value_of(result.stdout, 'P12_BASE64'), B64)
+        self.assertIn('they hold the same value', result.stderr)
+        self.assertIn('IOS_DISTRIBUTION_P12_BASE64', result.stderr)
+
+    def test_two_names_that_disagree_is_an_error(self):
+        """Picking one by name order would silently use a stale paste."""
+        other = base64.b64encode(b'different payload').decode()
+        result = self.resolve({
+            'SECRET_IOS_DISTRIBUTION_P12_BASE64': B64,
+            'SECRET_IOS_DISTRIBUTION_CERTIFICATE_BASE64': other,
+        })
+        self.assertNotEqual(self.status_of(result.stdout), 0)
+        self.assertIn('different values', result.stderr)
+        self.assertIn('stale', result.stderr)
+        # Both names are printed, so it is obvious which two to compare.
+        self.assertIn('IOS_DISTRIBUTION_P12_BASE64', result.stderr)
+        self.assertIn('IOS_DISTRIBUTION_CERTIFICATE_BASE64', result.stderr)
+
+    def test_the_preferred_name_is_used_when_two_agree(self):
+        result = self.resolve({
+            'SECRET_IOS_DISTRIBUTION_P12_BASE64': B64,
+            'SECRET_IOS_DISTRIBUTION_CERTIFICATE_BASE64': B64,
+        })
+        self.assertIn('P12_BASE64 <- IOS_DISTRIBUTION_P12_BASE64', result.stdout)
+
+    def test_whitespace_difference_is_not_a_disagreement(self):
+        """A wrapped copy and a joined copy are the same secret."""
+        result = self.resolve({
+            'SECRET_IOS_DISTRIBUTION_P12_BASE64': B64,
+            'SECRET_IOS_DISTRIBUTION_CERTIFICATE_BASE64': B64[:4] + '\n' + B64[4:],
+        })
+        self.assertEqual(self.status_of(result.stdout), 0, result.stderr)
 
     # -- absence -----------------------------------------------------------
 
@@ -156,9 +190,12 @@ class SigningEnvTest(unittest.TestCase):
         self.assertNotIn('ASC_KEY_ID:', result.stdout)
 
     def test_whitespace_only_is_treated_as_unset(self):
+        """Warnings go to stderr; the point is that the reason is stated
+        somewhere, not which stream carries it."""
         result = self.resolve({'SECRET_IOS_CERTIFICATE_PASSWORD': '  \n '})
         self.assertEqual(self.value_of(result.stdout, 'P12_PASSWORD'), '')
-        self.assertIn('whitespace only', result.stdout)
+        self.assertIn('whitespace only', self.resolver_output(result.stdout)
+                      + result.stderr)
 
     # -- whitespace that base64 tolerates but a regex does not ---------------
 

@@ -150,16 +150,59 @@ signing_env_resolve_one() {
     _kind=$(signing_env_kind "$_canonical")
     _source=''
     _raw=''
+
+    # Collect every candidate that is set, not just the first. Two names for one
+    # value is the common mess (IOS_DISTRIBUTION_P12_BASE64 and
+    # IOS_DISTRIBUTION_CERTIFICATE_BASE64 both created); if they disagree, one of
+    # them is a stale paste and the run would silently use whichever sorted
+    # first. Say so, and fail, rather than pick.
+    _set=''
+    _distinct=''
     for _candidate in $(signing_env_candidates "$_canonical"); do
-        _raw=$(signing_env_get "$_candidate") || continue
-        if [ -n "$_raw" ]; then
-            _source=$_candidate
-            break
+        _candidate_raw=$(signing_env_get "$_candidate") || continue
+        if [ -n "$_candidate_raw" ]; then
+            _set="$_set $_candidate"
+            case $_distinct in
+                '') _distinct=$(signing_env_clean "$_candidate_raw") ;;
+                *)
+                    if [ "$(signing_env_clean "$_candidate_raw")" != "$_distinct" ]; then
+                        _distinct='DIFFER'
+                    fi ;;
+            esac
+            if [ -z "$_source" ]; then
+                _source=$_candidate
+                _raw=$_candidate_raw
+            fi
         fi
     done
+
     if [ -z "$_source" ]; then
         _SIGNING_ENV_UNSET="$_SIGNING_ENV_UNSET $_canonical"
         return 0
+    fi
+
+    if [ -z "$(printf '%s' "$_raw" | tr -d '\r\n[:space:]')" ]; then
+        _SIGNING_ENV_UNSET="$_SIGNING_ENV_UNSET $_canonical"
+        printf '%s\n' "warning: $_canonical ($(signing_env_name "$_source")) is whitespace only, which is paste damage; treating it as unset." >&2
+        return 0
+    fi
+
+    if [ "$_distinct" = DIFFER ]; then
+        _SIGNING_ENV_INVALID=1
+        printf '%s\n' "error: two secrets supply $_canonical and they hold different values:" >&2
+        for _candidate in $_set; do
+            printf '%s\n' "         $(signing_env_name "$_candidate")" >&2
+        done
+        printf '%s\n' "       One of them is stale. Delete the wrong one, or make them match; $_canonical would otherwise be chosen by name order, silently." >&2
+        # Still export the preferred one so a later step fails on a real problem
+        # rather than on an unset variable.
+    else
+        # Identical duplicates are harmless; name them so the clutter is visible.
+        _count=0
+        for _candidate in $_set; do _count=$((_count + 1)); done
+        if [ "$_count" -gt 1 ]; then
+            printf '%s\n' "note: $_canonical is supplied by $(signing_env_list_names "$_set"); they hold the same value, so either works. Deleting one is tidier." >&2
+        fi
     fi
 
     if [ "$_kind" = password ]; then
@@ -272,4 +315,19 @@ signing_env_missing() {
         done
         printf '%s\n' "  - $_canonical: create the secret $_spellings"
     done
+}
+
+signing_env_list_names() {
+    # SECRET_A SECRET_B -> "A and B". The arguments are variable names from
+    # signing_env_candidates, so word splitting here is the intent.
+    _out=''
+    # shellcheck disable=SC2048
+    for _item in $*; do
+        _n=$(signing_env_name "$_item")
+        case $_out in
+            '') _out=$_n ;;
+            *) _out="$_out and $_n" ;;
+        esac
+    done
+    printf '%s' "$_out"
 }
