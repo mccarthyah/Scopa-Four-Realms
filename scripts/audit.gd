@@ -990,7 +990,7 @@ func _test_landscape_title() -> void:
 			good = false
 		elif not title._title_landscape and absf(gear.get_global_rect().end.x - (title_bounds.end.x - title._title_margin.get_theme_constant("margin_right"))) > 1.0:
 			good = false
-	for dims in [Vector2(1706, 960), Vector2(1280, 720), Vector2(540, 960), Vector2(720, 960)]:
+	for dims in [Vector2(1706, 960), Vector2(1280, 960), Vector2(1280, 720), Vector2(540, 960), Vector2(720, 960)]:
 		host.size = dims
 		for i in range(8): await get_tree().process_frame
 		title._open_new_game()
@@ -998,6 +998,20 @@ func _test_landscape_title() -> void:
 		var scroll: ScrollContainer = title._sheet_panel.get_meta("body").get_parent()
 		if scroll.get_v_scroll_bar().max_value > scroll.get_v_scroll_bar().page + 1:
 			good = false
+		var modes: GridContainer = title._sheet_panel.get_meta("navigation_modes")
+		for row in modes.get_children():
+			for node in row.find_children("*", "Label", true, false):
+				var mode_label: Label = node
+				if not mode_label.clip_text:
+					continue
+				var font := mode_label.get_theme_font("font")
+				var text_width := font.get_string_size(mode_label.text, HORIZONTAL_ALIGNMENT_LEFT,
+					-1, mode_label.get_theme_font_size("font_size")).x
+				if text_width > mode_label.size.x + 0.5:
+					fail("New Game title %s is clipped at %s" % [mode_label.text, dims])
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused == null or not title._sheet_panel.is_ancestor_of(focused):
+			fail("New Game did not focus a control inside its dialog at %s" % dims)
 		var faction_column: Control = title._sheet_panel.find_child("FactionColumn", true, false)
 		if faction_column == null or not faction_column.is_ancestor_of(title._faction_power_text):
 			good = false
@@ -1345,6 +1359,20 @@ func _test_display_scaling() -> void:
 			fail("%s: felt %s does not fill canvas %s inside its gutters" % [label, felt, vp])
 		else:
 			ok("%s: duel and felt fill their available widths" % label)
+	win.size = Vector2i(1024, 768)
+	for frame in range(4):
+		await get_tree().process_frame
+	var vp_size: Vector2 = probe.get_viewport_rect().size
+	var safe := Rect2(Vector2(64.0, 24.0), vp_size - Vector2(128.0, 54.0))
+	probe.current._apply_duel_safe_area(safe)
+	for frame in range(4):
+		await get_tree().process_frame
+	var controls: Rect2 = probe.current._landscape_root.get_global_rect()
+	if controls.size.x <= 0.0 or not safe.encloses(controls):
+		fail("landscape controls extend outside the simulated safe area")
+	else:
+		ok("landscape controls fit inside simulated top, bottom and side insets")
+
 	# Force a landscape canvas wider than the stage cap and check the artwork
 	# still reaches both window edges.
 	win.size = Vector2i(1600, 800)
