@@ -56,10 +56,8 @@ func smoke_test(m: Control) -> void:
 	await _smoke_report("PUZZLE")
 	print("=== SMOKE TEST OK — every screen built and drew ===")
 	get_tree().quit()
-
 func _wait_smoke(t: float) -> void:
 	await get_tree().create_timer(t).timeout
-
 func _smoke_report(label: String) -> void:
 	var cur: Control = main.current
 	if cur == null:
@@ -79,7 +77,6 @@ func _smoke_report(label: String) -> void:
 		for c in n.get_children():
 			stack.append(c)
 	print("      nodes=", stack.size(), " (no script errors above = healthy)")
-
 func run(m: Control) -> void:
 	main = m
 	# force a phone-shaped window so the audit measures the real layout
@@ -194,7 +191,6 @@ func _test_animation_settings() -> void:
 	off.queue_free()
 	on.queue_free()
 	await get_tree().process_frame
-
 func _tap_first_card(screen) -> bool:
 	var hand: Array = screen.duel.hands[0]
 	if hand.is_empty():
@@ -676,7 +672,6 @@ func _gc_bundle_id() -> String:
 	if preset.load("res://export_presets.cfg") != OK:
 		return ""
 	return str(preset.get_value("preset.2.options", "application/bundle_identifier", ""))
-
 func _gc_bundle_prefix() -> String:
 	var id := _gc_bundle_id()
 	return id + "." if id != "" else ""
@@ -990,7 +985,7 @@ func _test_landscape_title() -> void:
 			good = false
 		elif not title._title_landscape and absf(gear.get_global_rect().end.x - (title_bounds.end.x - title._title_margin.get_theme_constant("margin_right"))) > 1.0:
 			good = false
-	for dims in [Vector2(1706, 960), Vector2(1280, 720), Vector2(540, 960), Vector2(720, 960)]:
+	for dims in [Vector2(1706, 960), Vector2(1280, 960), Vector2(1280, 720), Vector2(540, 960), Vector2(720, 960)]:
 		host.size = dims
 		for i in range(8): await get_tree().process_frame
 		title._open_new_game()
@@ -998,6 +993,20 @@ func _test_landscape_title() -> void:
 		var scroll: ScrollContainer = title._sheet_panel.get_meta("body").get_parent()
 		if scroll.get_v_scroll_bar().max_value > scroll.get_v_scroll_bar().page + 1:
 			good = false
+		var modes: GridContainer = title._sheet_panel.get_meta("navigation_modes")
+		for row in modes.get_children():
+			for node in row.find_children("*", "Label", true, false):
+				var mode_label: Label = node
+				if not mode_label.clip_text:
+					continue
+				var font := mode_label.get_theme_font("font")
+				var text_width := font.get_string_size(mode_label.text, HORIZONTAL_ALIGNMENT_LEFT,
+					-1, mode_label.get_theme_font_size("font_size")).x
+				if text_width > mode_label.size.x + 0.5:
+					fail("New Game title %s is clipped at %s" % [mode_label.text, dims])
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused == null or not title._sheet_panel.is_ancestor_of(focused):
+			fail("New Game did not focus a control inside its dialog at %s" % dims)
 		var faction_column: Control = title._sheet_panel.find_child("FactionColumn", true, false)
 		if faction_column == null or not faction_column.is_ancestor_of(title._faction_power_text):
 			good = false
@@ -1048,7 +1057,6 @@ func _test_landscape_title() -> void:
 	host.queue_free()
 	Profile.seen_intro = old_seen
 	await get_tree().process_frame
-
 func _test_settings_layout() -> void:
 	var old_seen: bool = Profile.seen_intro
 	var old_classic: bool = Profile.classic_mode
@@ -1217,7 +1225,6 @@ func _test_menu_pointer_input() -> void:
 	main.show_title()
 	for i in range(6): await get_tree().process_frame
 	ok("home actions accept touch and mouse; all five New Game routes launch")
-
 func _touch_menu_row(row: Control) -> void:
 	var press := InputEventScreenTouch.new()
 	press.index = 0
@@ -1229,10 +1236,8 @@ func _touch_menu_row(row: Control) -> void:
 	release.position = row.get_global_rect().get_center()
 	release.pressed = false
 	get_viewport().push_input(release, true)
-
 func _send_mouse_click(pos: Vector2) -> void:
 	_send_mouse_button(pos, MOUSE_BUTTON_LEFT)
-
 func _send_mouse_button(pos: Vector2, button: MouseButton) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = pos
@@ -1245,7 +1250,6 @@ func _send_mouse_button(pos: Vector2, button: MouseButton) -> void:
 		event.position = pos
 		event.global_position = pos
 		get_viewport().push_input(event, true)
-
 func _walk_controls(n: Node) -> Array:
 	var out: Array = []
 	for c in n.get_children():
@@ -1345,6 +1349,20 @@ func _test_display_scaling() -> void:
 			fail("%s: felt %s does not fill canvas %s inside its gutters" % [label, felt, vp])
 		else:
 			ok("%s: duel and felt fill their available widths" % label)
+	win.size = Vector2i(1024, 768)
+	for frame in range(4):
+		await get_tree().process_frame
+	var vp_size: Vector2 = probe.get_viewport_rect().size
+	var safe := Rect2(Vector2(64.0, 24.0), vp_size - Vector2(128.0, 54.0))
+	probe.current._apply_duel_safe_area(safe)
+	for frame in range(4):
+		await get_tree().process_frame
+	var controls: Rect2 = probe.current._landscape_root.get_global_rect()
+	if controls.size.x <= 0.0 or not safe.encloses(controls):
+		fail("landscape controls extend outside the simulated safe area")
+	else:
+		ok("landscape controls fit inside simulated top, bottom and side insets")
+
 	# Force a landscape canvas wider than the stage cap and check the artwork
 	# still reaches both window edges.
 	win.size = Vector2i(1600, 800)
@@ -1880,7 +1898,6 @@ func _test_quindici() -> void:
 		ok("classic capture still matches rank when the variant is not selected")
 	else:
 		fail("classic capture changed by the variant")
-
 func _sort_key(g: Array) -> String:
 	var s: Array = g.duplicate()
 	s.sort()
@@ -2085,7 +2102,6 @@ func _test_back_gesture() -> void:
 	else: fail("title quit confirm left a stranded blocker")
 	title.queue_free()
 	await get_tree().process_frame
-
 func _dim_count(n: Node) -> int:
 	var c := 0
 	for ch in n.get_children():
@@ -2392,11 +2408,9 @@ func _test_other_oath_picker_signals() -> void:
 	screen._close_overlay()
 	screen.queue_free()
 	await get_tree().process_frame
-
 func fail(msg: String) -> void:
 	failures += 1
 	print("FAIL: ", msg)
-
 func ok(msg: String) -> void:
 	checks += 1
 	print("  ok  ", msg)
@@ -2440,7 +2454,6 @@ func _test_capture_math() -> void:
 		fail("primiera values wrong")
 	else:
 		ok("primiera values")
-
 func _test_rules() -> void:
 	var d = DuelScript.new({"mode": T.Mode.QUICK, "seed": 3})
 	if d.deck.size() != 40 - 4 - 6:
@@ -2540,7 +2553,6 @@ func _test_raid_rules() -> void:
 		fail("Raid allowed a player to choose a veiled table card")
 	else:
 		ok("Raid cannot select a veiled card")
-
 func _test_ai_games() -> void:
 	var games := 0
 	var cards_ok := true
@@ -2618,7 +2630,6 @@ func _test_ai_games() -> void:
 	else:
 		ok("every game reached a terminal state")
 	print("  info  %d games · %d scopas (%.2f/game) · %d drawn" % [games, scopa_total, float(scopa_total) / games, draws])
-
 func _test_quests() -> void:
 	var d = DuelScript.new({"mode": T.Mode.QUICK, "seed": 11})
 	if d.quests.size() != 2:
@@ -2637,7 +2648,6 @@ func _test_quests() -> void:
 			ok("puzzle '%s' solvable in %d moves: %s" % [pz.name, solved.size(), _fmt_line(solved)])
 	if T.PUZZLES.size() != 3:
 		fail("expected three puzzles")
-
 func _fmt_line(line: Array) -> String:
 	var parts: Array = []
 	for c in line:
@@ -2676,7 +2686,6 @@ func _solve_puzzle(pz: Dictionary, line: Array, depth: int):
 					return deeper
 	# also allow finisher lines that end the hand
 	return null
-
 func _puzzle_goal_met(d, goal: String) -> bool:
 	match goal:
 		"scopa":
@@ -2688,7 +2697,6 @@ func _puzzle_goal_met(d, goal: String) -> bool:
 		"captures":
 			return d.captured[0].size() >= 12
 	return false
-
 func _test_save_resume() -> void:
 	var a = DuelScript.new({"mode": T.Mode.QUICK, "seed": 77, "player_faction": T.GROVE, "bot_faction": T.CROWN})
 	# a few moves in
@@ -2715,7 +2723,6 @@ func _test_save_resume() -> void:
 			fail("restored duel rejected a legal move")
 		else:
 			ok("restored duel continues cleanly")
-
 func _test_puzzle_limits_and_legacy_saves() -> void:
 	# The Runestone challenge allows two moves, despite having three hand cards.
 	var pz: Dictionary = T.PUZZLES[1]
@@ -2764,7 +2771,6 @@ func _test_puzzle_limits_and_legacy_saves() -> void:
 		fail("random generator state changed across save/resume")
 	else:
 		ok("random generator state survives save/resume")
-
 func _test_capture_choice() -> void:
 	var screen = DuelScreen.new()
 	screen.config = {"mode": T.Mode.QUICK}
@@ -2801,7 +2807,6 @@ func _test_capture_choice() -> void:
 	main.remove_child(screen)
 	screen.queue_free()
 	Profile.clear_duel()
-
 func _test_hand_dimming() -> void:
 	var card = CardViewScript.new()
 	card._fig = 1.0
@@ -2813,7 +2818,6 @@ func _test_hand_dimming() -> void:
 	else:
 		fail("hand card opacity remained stale after changing turns")
 	card.free()
-
 func _test_game_settings() -> void:
 	var window := get_window()
 	var old_scale := window.content_scale_size
@@ -2903,7 +2907,6 @@ func _test_game_settings() -> void:
 		ok("pause Settings shares saved preferences, freezes play, survives rotation and resumes the same match")
 	else:
 		fail("in-game Settings failed its pause, sizing, preference or resume checks")
-
 func _test_result_labels() -> void:
 	for sample in [[[8, 3], "YOU WIN!"], [[2, 7], "OPPONENT WINS"], [[4, 4], "MATCH DRAW"]]:
 		var screen = DuelScreen.new()

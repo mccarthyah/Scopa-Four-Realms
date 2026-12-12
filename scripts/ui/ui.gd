@@ -184,10 +184,27 @@ static func label(txt: String, size: int = 22, col: Color = TEXT, title: bool = 
 	return l
 
 
+static func focus_outline() -> StyleBoxFlat:
+	var outline := flat(Color.TRANSPARENT, 8, GOLD, 3)
+	outline.draw_center = false
+	return outline
+
+
+static func focus_first_button(container: Control) -> void:
+	if not is_instance_valid(container) or not container.is_visible_in_tree():
+		return
+	for child in container.find_children("*", "Button", true, false):
+		var button: Button = child
+		if button.is_visible_in_tree() and not button.disabled and button.focus_mode == Control.FOCUS_ALL:
+			button.grab_focus()
+			return
+
+
 static func button(txt: String, kind: String = "primary", size: int = 24) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_stylebox_override("focus", focus_outline())
 	b.add_theme_font_override("font", _font("", false, true))
 	b.add_theme_font_size_override("font_size", size)
 	var col := GOLD

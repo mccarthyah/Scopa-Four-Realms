@@ -68,6 +68,7 @@ var _quest_list: VBoxContainer
 var _banner_meter: Control
 var _toast_box: VBoxContainer
 var _overlay: Control
+var _overlay_return_focus: Control
 ## True while the open sheet is one the player must answer (the results screen), so
 ## the back gesture cannot discard it.
 var _overlay_blocks_back := false
@@ -501,25 +502,58 @@ func _refresh_after_layout() -> void:
 	_layout_refresh_pending = false
 	if not is_inside_tree() or duel == null:
 		return
+	var mobile := OS.get_name() in ["Android", "iOS"]
+	var vertical_insets := Vector2(10.0, 10.0)
+	if mobile:
+		vertical_insets = _apply_duel_safe_area(_mobile_duel_safe_rect())
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 	var hand_width: float = _hand_box.size.x
 	var hw: float = _hand_card_width(hand_width)
 	_hand_box.custom_minimum_size = Vector2(0, int(hw * 1.404) + (56 if _landscape else 36))
-	if not _landscape and OS.get_name() == "iOS":
-		var safe := DisplayServer.get_display_safe_area()
-		var screen := DisplayServer.screen_get_size()
-		var top := 32.0
-		var bottom := 24.0 if size.x >= 600.0 else 10.0
-		if screen.y > 0 and safe.has_area():
-			var scale_y := get_viewport_rect().size.y / float(screen.y)
-			top = maxf(top, ceilf(safe.position.y * scale_y) + 8.0)
-			bottom = maxf(bottom, ceilf((screen.y - safe.end.y) * scale_y) + 8.0)
-		_fit_portrait_duel(top, bottom)
+	if mobile and not _landscape:
+		_fit_portrait_duel(vertical_insets.x, vertical_insets.y)
 		await get_tree().process_frame
 		if not is_inside_tree():
 			return
 	_refresh_table()
 	_refresh_hand()
 	_refresh_bot_hand()
+
+
+func _mobile_duel_safe_rect() -> Rect2:
+	var viewport := get_viewport_rect()
+	var window_id := get_window().get_window_id()
+	var window := Rect2(Vector2(DisplayServer.window_get_position(window_id)),
+		Vector2(DisplayServer.window_get_size(window_id)))
+	var safe := window.intersection(Rect2(DisplayServer.get_display_safe_area()))
+	if not safe.has_area():
+		return viewport
+	var scale_to_viewport := viewport.size / window.size
+	return Rect2(viewport.position + (safe.position - window.position) * scale_to_viewport,
+		safe.size * scale_to_viewport)
+
+
+func _apply_duel_safe_area(safe: Rect2) -> Vector2:
+	var stage := get_global_rect()
+	var visible_stage := stage.intersection(safe)
+	if not visible_stage.has_area():
+		visible_stage = stage
+	var view: Control = _landscape_root if _landscape else _portrait_root
+	view.offset_left = maxf(12.0, ceilf(visible_stage.position.x - stage.position.x) + 8.0)
+	view.offset_right = -maxf(12.0, ceilf(stage.end.x - visible_stage.end.x) + 8.0)
+	var top := 10.0
+	var bottom := 10.0
+	if not _landscape and OS.get_name() == "iOS":
+		top = 32.0
+		bottom = 24.0 if size.x >= 600.0 else 10.0
+	top = maxf(top, ceilf(visible_stage.position.y - stage.position.y) + 8.0)
+	bottom = maxf(bottom, ceilf(stage.end.y - visible_stage.end.y) + 8.0)
+	if _landscape:
+		view.offset_top = top
+		view.offset_bottom = -bottom
+	return Vector2(top, bottom)
 
 
 func _fit_portrait_duel(top: float, bottom: float) -> void:
@@ -671,6 +705,7 @@ func _build_actions() -> Control:
 	_btn_menu = UI.button("Menu", "ghost", 18)
 	_btn_menu.custom_minimum_size = Vector2(72, 52)
 	_btn_menu.pressed.connect(_open_menu)
+	_btn_menu.grab_focus.call_deferred()
 	h.add_child(_btn_menu)
 	return h
 
@@ -1698,6 +1733,9 @@ func _show_pile() -> void:
 # ---------------------------------------------------------------------------
 func _oath_sheet(title: String, sub: String, dismissible: bool = true) -> PanelContainer:
 	_close_overlay()
+	_overlay_return_focus = get_viewport().gui_get_focus_owner()
+	_portrait_root.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	_landscape_root.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.72)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1733,6 +1771,7 @@ func _oath_sheet(title: String, sub: String, dismissible: bool = true) -> PanelC
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sc.follow_focus = true
 	p.add_child(sc)
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1752,6 +1791,7 @@ func _oath_sheet(title: String, sub: String, dismissible: bool = true) -> PanelC
 	p.set_meta("body", body)
 	body.minimum_size_changed.connect(_layout_game_dialogs, CONNECT_DEFERRED)
 	_layout_game_dialogs.call_deferred()
+	UI.focus_first_button.call_deferred(p)
 	return p
 
 
@@ -1814,6 +1854,11 @@ func _close_overlay() -> void:
 		_remove_now(_overlay)
 	_overlay = null
 	_overlay_blocks_back = false
+	_portrait_root.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	_landscape_root.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	if is_instance_valid(_overlay_return_focus) and _overlay_return_focus.is_visible_in_tree():
+		_overlay_return_focus.grab_focus()
+	_overlay_return_focus = null
 	for c in get_children():
 		if c is PanelContainer and c.z_index == 101:
 			_remove_now(c)

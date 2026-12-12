@@ -101,14 +101,15 @@ static func _toggle(on: bool) -> Button:
 	var b := Button.new()
 	b.toggle_mode = true
 	b.button_pressed = on
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	# Leave a generous touch target while the artwork stays a true capsule even
 	# when landscape settings increase the control height.
 	b.custom_minimum_size = Vector2(72, 44)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", UI.focus_outline())
 	b.draw.connect(func():
 		var texture: Texture2D = SWITCH_ON if b.button_pressed else SWITCH_OFF
 		var art_size := Vector2(texture.get_size())
@@ -325,7 +326,7 @@ static func _cosmetics_panel() -> Control:
 	var back_group := ButtonGroup.new()
 	for i in range(3):
 		var b := Button.new()
-		b.focus_mode = Control.FOCUS_NONE
+		b.focus_mode = Control.FOCUS_ALL
 		b.custom_minimum_size = Vector2(48, 82)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.toggle_mode = true
@@ -337,7 +338,7 @@ static func _cosmetics_panel() -> Control:
 		b.add_theme_stylebox_override("hover", UI.fantasy_style("button_hover", 0, 0))
 		b.add_theme_stylebox_override("pressed", UI.fantasy_style("button_hover", 0, 0))
 		b.add_theme_stylebox_override("hover_pressed", UI.fantasy_style("button_hover", 0, 0))
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.add_theme_stylebox_override("focus", UI.focus_outline())
 		var idx := i
 		b.draw.connect(func():
 			var h := minf(b.size.y - 14.0, (b.size.x - 18.0) * CardView.ASPECT)
@@ -372,7 +373,7 @@ static func _cosmetics_panel() -> Control:
 	var board_group := ButtonGroup.new()
 	for i in range(themes.size()):
 		var b2 := Button.new()
-		b2.focus_mode = Control.FOCUS_NONE
+		b2.focus_mode = Control.FOCUS_ALL
 		b2.custom_minimum_size = Vector2(44, 52)
 		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b2.toggle_mode = true
@@ -382,7 +383,7 @@ static func _cosmetics_panel() -> Control:
 		b2.tooltip_text = theme_names[i] + " table felt"
 		for state in ["normal", "hover", "pressed", "hover_pressed"]:
 			b2.add_theme_stylebox_override(state, UI.fantasy_style(themes[i], 0, 0))
-		b2.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b2.add_theme_stylebox_override("focus", UI.focus_outline())
 		b2.draw.connect(func(): _draw_selected_mark(b2))
 		b2.toggled.connect(func(_selected: bool): b2.queue_redraw())
 		var idx2 := i

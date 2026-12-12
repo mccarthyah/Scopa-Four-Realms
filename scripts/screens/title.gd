@@ -35,6 +35,7 @@ var _sheet_panel: PanelContainer
 var _scroll: ScrollContainer
 var _title_margin: MarginContainer
 var _settings_button: Button
+var _sheet_return_focus: Control
 var _title_columns: HBoxContainer
 var _title_left: VBoxContainer
 var _title_right: VBoxContainer
@@ -82,6 +83,7 @@ func _build() -> void:
 
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_scroll)
@@ -153,6 +155,7 @@ func _build() -> void:
 	_mode_list.minimum_size_changed.connect(_fit_portrait_masthead)
 	stats.minimum_size_changed.connect(_fit_portrait_masthead)
 	_update_title_layout()
+	_mode_list.get_node("NewGameEntry").grab_focus.call_deferred()
 
 
 func _notification(what: int) -> void:
@@ -420,7 +423,13 @@ func _layout_sheet() -> void:
 	_sheet_panel.anchor_left = 0.5
 	_sheet_panel.anchor_right = 0.5
 	var reading := _sheet_panel.has_meta("reading_sheet")
-	var maximum := 1280.0 if reading and _title_landscape else 820.0
+	var navigation := _sheet_panel.has_meta("navigation_body")
+	var maximum := 820.0
+	if _title_landscape:
+		if reading:
+			maximum = 1280.0
+		elif navigation:
+			maximum = 1120.0
 	var width := minf(size.x * 0.92, maximum)
 	_sheet_panel.offset_left = -width * 0.5
 	_sheet_panel.offset_right = width * 0.5
@@ -439,7 +448,7 @@ func _layout_sheet() -> void:
 		var factions: GridContainer = _sheet_panel.get_meta("navigation_factions")
 		var modes: GridContainer = _sheet_panel.get_meta("navigation_modes")
 		layout.columns = 2 if _title_landscape else 1
-		modes.columns = 2
+		modes.columns = 1 if _title_landscape and width < 1000.0 else 2
 		for button in factions.get_children():
 			button.custom_minimum_size.y = clampf(size.y * (0.17 if _title_landscape else 0.105), 72.0, 160.0)
 		for row in modes.get_children():
@@ -461,13 +470,14 @@ func _layout_sheet() -> void:
 func _faction_card(f: int) -> Button:
 	var info: Dictionary = T.FACTIONS[f]
 	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	b.custom_minimum_size = Vector2(0, 132)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.toggle_mode = true
 	b.set_meta("faction", f)
 	for state in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", UI.focus_outline())
 	b.pressed.connect(func():
 		faction = f
 		_refresh_factions()
@@ -573,6 +583,7 @@ func _build_modes() -> void:
 			row.modulate.a = 0.45
 			var arrow: Button = row.get_meta("action")
 			arrow.disabled = true
+			row.focus_mode = Control.FOCUS_NONE
 	if not _title_parts.is_empty():
 		_update_title_layout()
 
@@ -659,6 +670,8 @@ func _open_new_game() -> void:
 	layout.minimum_size_changed.connect(_layout_sheet)
 	_layout_sheet()
 	_layout_sheet.call_deferred()
+	var selected: Button = factions.get_child(faction)
+	selected.grab_focus.call_deferred()
 
 
 func _open_about() -> void:
@@ -676,6 +689,14 @@ func _open_about() -> void:
 func _mode_row(title: String, sub: String, badge: String, cb: Callable, accent: Color, register: bool = true) -> Control:
 	var p := PanelContainer.new()
 	p.tooltip_text = title
+	p.focus_mode = Control.FOCUS_ALL
+	p.accessibility_name = title
+	var focus_outline := UI.focus_outline()
+	p.draw.connect(func():
+		if p.has_focus():
+			p.draw_style_box(focus_outline, Rect2(Vector2.ZERO, p.size)))
+	p.focus_entered.connect(p.queue_redraw)
+	p.focus_exited.connect(p.queue_redraw)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var portrait_style := UI.panel(UI.PANEL, 14, Color("927845"), 1)
 	p.add_theme_stylebox_override("panel", portrait_style)
@@ -743,6 +764,7 @@ func _mode_row(title: String, sub: String, badge: String, cb: Callable, accent: 
 	go.add_theme_color_override("font_color", accent)
 	go.pressed.connect(cb)
 	go.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	go.focus_mode = Control.FOCUS_NONE
 	p.set_meta("action", go)
 	h.add_child(go)
 
@@ -761,7 +783,7 @@ func _mode_row(title: String, sub: String, badge: String, cb: Callable, accent: 
 		emblem_label.add_theme_font_size_override("font_size", 25 if wide else 20)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER if wide else BoxContainer.ALIGNMENT_BEGIN
 		v.add_theme_constant_override("separation", 6 if wide else 1)
-		go.visible = wide
+		go.visible = wide and register
 		go.custom_minimum_size = Vector2(44, 44) if wide else Vector2(34, 44)
 		t.add_theme_color_override("font_color", UI.GOLD if wide and primary else UI.TEXT)
 		subtitle.add_theme_color_override("font_color", Color("bec8d6") if wide else UI.TEXT_DIM)
@@ -777,7 +799,10 @@ func _mode_row(title: String, sub: String, badge: String, cb: Callable, accent: 
 			go.pressed.emit()
 	var pointer := {"down": false, "start": Vector2.ZERO, "scroll": 0, "finger": -1}
 	p.gui_input.connect(func(e):
-		if e is InputEventMouseButton and e.device != InputEvent.DEVICE_ID_EMULATION and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.is_action_pressed("ui_accept") and not e.is_echo():
+			p.accept_event()
+			activate.call()
+		elif e is InputEventMouseButton and e.device != InputEvent.DEVICE_ID_EMULATION and e.button_index == MOUSE_BUTTON_LEFT:
 			if e.pressed:
 				pointer.down = true
 				pointer.start = e.global_position
@@ -906,7 +931,8 @@ func _open_campaign() -> void:
 func _campaign_row(c: Dictionary) -> Control:
 	var info: Dictionary = T.FACTIONS[c.faction]
 	var btn := Button.new()
-	btn.focus_mode = Control.FOCUS_NONE
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.add_theme_stylebox_override("focus", UI.focus_outline())
 	btn.custom_minimum_size = Vector2(0, 86)
 	var cleared: bool = Profile.campaign_cleared.has(c.id)
 	btn.add_theme_stylebox_override("normal", UI.flat(UI.PANEL_HI, 14, info.color.darkened(0.3), 2))
@@ -1008,6 +1034,9 @@ func _mini_deal(pz: Dictionary) -> Control:
 # ---------------------------------------------------------------------------
 func _sheet(title: String) -> PanelContainer:
 	_codex_close()
+	_sheet_return_focus = get_viewport().gui_get_focus_owner()
+	_title_margin.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	_settings_button.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.72)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1051,9 +1080,11 @@ func _sheet(title: String) -> PanelContainer:
 	x.custom_minimum_size = Vector2(64, 64)
 	x.pressed.connect(_codex_close)
 	head.add_child(x)
+	x.grab_focus.call_deferred()
 
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.follow_focus = true
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	outer.add_child(sc)
@@ -1074,6 +1105,11 @@ func _codex_close() -> void:
 			part.queue_free()
 	_sheet_panel = null
 	_codex = null
+	_title_margin.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	_settings_button.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	if is_instance_valid(_sheet_return_focus) and _sheet_return_focus.is_visible_in_tree():
+		_sheet_return_focus.grab_focus()
+	_sheet_return_focus = null
 
 
 func _open_codex() -> void:
